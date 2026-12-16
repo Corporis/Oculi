@@ -4,9 +4,9 @@ capture = { esearch = "Alt+C", oculi = "⌥C" }
 
 [capture]
 close = { esearch = "Escape", oculi = "Esc" }
-copy = { esearch = "Control+C", oculi = "⌘C, Enter (until OCR), double click" }
+copy = { esearch = "Control+C", oculi = "⌘C, double click" }
 save = { esearch = "Control+S", oculi = "⌘S" }
-ocr = { esearch = "Enter", oculi = "— (next milestone)" }
+ocr = { esearch = "Enter", oculi = "Enter" }
 select_all = { esearch = "Control+A", oculi = "⌘A" }
 reselect = { esearch = "S", oculi = "S" }
 copy_color = { esearch = "K", oculi = "K" }
@@ -35,3 +35,9 @@ undo = "⌘Z"
 redo = "⇧⌘Z"
 delete = "⌫"
 text = "Enter new line, ⌘Enter or Esc finishes"
+
+[text]
+pick = "drag; double click a word, triple click a row"
+pick_all = "⌘A"
+copy_text = "Enter (picked or all), ⌘C (picked, else the image)"
+leave = "Esc"

@@ -1,0 +1,15 @@
+[package]
+name = "oculi-plugin-ocr"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Text recognition, offline: the system's own engine, or PP-OCRv6 once its model is downloaded."
+
+[dependencies]
+oculi-plugin = { workspace = true }
+# Pinned: a small project. Only `paddle.rs` names it.
+oar-ocr-core = "=0.11.2"
+
+[lints]
+workspace = true

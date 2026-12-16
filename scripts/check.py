@@ -5,8 +5,10 @@ prek runs it on a commit and in CI (`.pre-commit-config.yaml`); run it by hand
 with `python3 scripts/check.py`.
 """
 import os
+import re
 import subprocess
 import sys
+from pathlib import Path
 
 JOBS = [
     ("fmt", ["cargo", "fmt", "--all", "--check"]),
@@ -14,8 +16,14 @@ JOBS = [
     ("test", ["cargo", "test", "--workspace"]),
 ]
 
-# Logic crates never pull in a UI toolkit.
-NO_GPUI = ["oculi-core", "oculi-capture", "oculi-render"]
+ROOT = Path(__file__).resolve().parent.parent
+
+# Logic crates and plugins never pull in a UI toolkit.
+PLUGINS = [f"oculi-plugin-{d.parent.name}" for d in sorted(ROOT.glob("plugins/*/Cargo.toml"))]
+NO_GPUI = ["oculi-core", "oculi-capture", "oculi-render", "oculi-plugin", "oculi-models", *PLUGINS]
+
+# The one file that names plugins: adding one changes nothing else in Oculi.
+BUILTINS = ROOT / "app/src/builtins.rs"
 
 # Git started by an app runs hooks with a bare PATH: find rustup's cargo the
 # way a login shell would.
@@ -32,12 +40,20 @@ def run(name, cmd):
 def boundaries():
     ok = True
     for crate in NO_GPUI:
-        tree = subprocess.run(
+        result = subprocess.run(
             ["cargo", "tree", "-p", crate, "-e", "normal", "--prefix", "none"],
             capture_output=True, text=True,
-        ).stdout
+        )
+        tree = result.stdout
+        if result.returncode != 0:
+            print(f"✗ cannot list what {crate} depends on: {result.stderr.strip()}")
+            ok = False
         if any(line.startswith("gpui") for line in tree.splitlines()):
             print(f"✗ {crate} depends on gpui")
+            ok = False
+    for source in sorted([*ROOT.glob("app/**/*.rs"), *ROOT.glob("crates/**/*.rs")]):
+        if source != BUILTINS and re.search(r"\boculi_plugin_\w", source.read_text()):
+            print(f"✗ {source.relative_to(ROOT)} names a plugin; only {BUILTINS.relative_to(ROOT)} may")
             ok = False
     print("── boundaries:", "ok" if ok else "FAILED")
     return ok

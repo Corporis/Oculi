@@ -14,6 +14,9 @@ path = "src/main.rs"
 oculi-core = { workspace = true }
 oculi-capture = { workspace = true }
 oculi-ui = { workspace = true }
+oculi-plugin = { workspace = true }
+oculi-plugin-ocr = { workspace = true }
+oculi-models = { workspace = true }
 oculi-render = { workspace = true }
 gpui = { workspace = true }
 gpui_platform = { workspace = true, features = ["font-kit"] }
@@ -26,11 +29,13 @@ global-hotkey = "0.11"
 tray-icon = "0.28"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 raw-window-handle = "0.6"
+serde_json = "1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry", "NSArray"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry", "NSArray", "NSData", "NSDictionary", "NSError", "NSRange", "NSString"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWindow", "NSView", "NSResponder", "NSScreen", "NSGraphics"] }
+objc2-vision = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "VNObservation", "VNRecognizeTextRequest", "VNRequest", "VNRequestHandler", "VNTypes"] }
 
 [lints]
 workspace = true

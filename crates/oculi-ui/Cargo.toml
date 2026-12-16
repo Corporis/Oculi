@@ -9,11 +9,15 @@ description = "The capture overlay in GPUI: frozen screen, selection, size bar, 
 [dependencies]
 oculi-core = { workspace = true }
 oculi-capture = { workspace = true }
+oculi-plugin = { workspace = true }
 cordis-ui = { workspace = true }
 oculi-render = { workspace = true }
 gpui = { workspace = true }
 image = { workspace = true }
 anyhow = "1"
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

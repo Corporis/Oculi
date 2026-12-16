@@ -2,20 +2,26 @@
 //!
 //! One [`Overlay`] covers one display with that display's frozen image. It
 //! owns the selection and every bar around it, and hands what the user
-//! chose — copy, save, close — to the app as an [`Outcome`].
+//! chose — copy, save, close — to the app as an [`Outcome`]. What plugins
+//! add, it asks the app for through [`Host`], and draws.
 
 mod annotate;
+mod host;
 mod ops;
 mod overlay;
 mod pin;
+mod reading;
 mod theme;
+mod toolbar;
 
 use std::borrow::Cow;
 
 pub use annotate::Annotator;
+pub use host::{Host, ModelState, PluginAction};
 pub use ops::{Ops, WindowOps};
 pub use overlay::{Outcome, Overlay};
 pub use pin::{PinAction, PinEvent, PinView};
+pub use toolbar::SLOTS;
 
 /// The tool bar's icons, compiled in. Drawn for Oculi; none come from eSearch.
 pub struct Assets;

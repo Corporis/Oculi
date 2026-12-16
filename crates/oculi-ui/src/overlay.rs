@@ -4,14 +4,14 @@
 //! selection, the tool bar beside it, the mouse bar following the pointer.
 //! Look follows the Figma "Oculi—draft" Capture frame.
 
-use std::{rc::Rc, sync::Arc};
+use std::{rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{
     AnyView, App, AppContext, Context, CursorStyle, Div, FocusHandle, Focusable, Hsla, ImageSource,
     InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, ParentElement, Pixels, Render, RenderImage, SharedString, Stateful,
     StatefulInteractiveElement, Styled, Window, WindowAppearance, div, img, prelude::FluentBuilder,
-    px, svg,
+    px,
 };
 use image::RgbaImage;
 use oculi_capture::Frame;
@@ -25,8 +25,13 @@ use oculi_core::{
 
 use crate::{
     annotate::{self, Annotator},
+    host::{Host, PluginAction},
     theme::{self, Palette},
+    toolbar::{self, Press},
 };
+
+mod reader;
+use reader::Reader;
 
 /// What the user chose. The app closes every overlay, then acts.
 pub enum Outcome {
@@ -50,83 +55,6 @@ const RATIOS: [Option<(u32, u32)>; 6] =
 
 type OnOutcome = Rc<dyn Fn(Outcome, &mut App)>;
 
-/// A tool bar button, top to bottom, in eSearch's order (its editor button
-/// is left out: annotation is the next milestone).
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Tool {
-    Close,
-    Screens,
-    Ocr,
-    Search,
-    Qr,
-    Open,
-    Pin,
-    PinLive,
-    Record,
-    Long,
-    Translate,
-    Copy,
-    Save,
-}
-
-impl Tool {
-    const ALL: [Tool; 13] = [
-        Tool::Close,
-        Tool::Screens,
-        Tool::Ocr,
-        Tool::Search,
-        Tool::Qr,
-        Tool::Open,
-        Tool::Pin,
-        Tool::PinLive,
-        Tool::Record,
-        Tool::Long,
-        Tool::Translate,
-        Tool::Copy,
-        Tool::Save,
-    ];
-
-    fn icon(self) -> &'static str {
-        match self {
-            Tool::Close => "icons/close.svg",
-            Tool::Screens => "icons/screens.svg",
-            Tool::Ocr => "icons/ocr.svg",
-            Tool::Search => "icons/search.svg",
-            Tool::Qr => "icons/qr.svg",
-            Tool::Open => "icons/open.svg",
-            Tool::Pin => "icons/pin.svg",
-            Tool::PinLive => "icons/pinlive.svg",
-            Tool::Record => "icons/record.svg",
-            Tool::Long => "icons/long.svg",
-            Tool::Translate => "icons/translate.svg",
-            Tool::Copy => "icons/copy.svg",
-            Tool::Save => "icons/save.svg",
-        }
-    }
-
-    fn label(self) -> &'static str {
-        match self {
-            Tool::Close => "关闭  Esc",
-            Tool::Screens => "切换屏幕",
-            Tool::Ocr => "文字识别",
-            Tool::Search => "以图搜图",
-            Tool::Qr => "识别二维码",
-            Tool::Open => "其他应用打开",
-            Tool::Pin => "贴图  ⌘P",
-            Tool::PinLive => "实时贴图",
-            Tool::Record => "录屏",
-            Tool::Long => "长截屏",
-            Tool::Translate => "屏幕翻译",
-            Tool::Copy => "复制  ⌘C",
-            Tool::Save => "保存  ⌘S",
-        }
-    }
-
-    fn ready(self) -> bool {
-        matches!(self, Tool::Close | Tool::Copy | Tool::Save | Tool::Pin)
-    }
-}
-
 pub struct Overlay {
     frame: Arc<Frame>,
     image: Arc<RenderImage>,
@@ -148,6 +76,10 @@ pub struct Overlay {
     marked: Option<Arc<RenderImage>>,
     marked_stale: bool,
     retired: Vec<Arc<RenderImage>>,
+    host: Rc<dyn Host>,
+    actions: Vec<PluginAction>,
+    /// What a plugin made of the selection.
+    reader: Option<Reader>,
     focus: FocusHandle,
     on_outcome: OnOutcome,
 }
@@ -155,6 +87,7 @@ pub struct Overlay {
 impl Overlay {
     pub fn new(
         frame: Arc<Frame>,
+        host: Rc<dyn Host>,
         on_outcome: impl Fn(Outcome, &mut App) + 'static,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -173,6 +106,9 @@ impl Overlay {
             marked: None,
             marked_stale: false,
             retired: Vec::new(),
+            actions: host.actions(),
+            host,
+            reader: None,
             focus: cx.focus_handle(),
             on_outcome: Rc::new(on_outcome),
         }
@@ -256,6 +192,7 @@ impl Overlay {
     fn start_markup(&mut self) {
         if !self.selection.is_detecting() || !self.selection.is_whole() {
             self.annotating = true;
+            self.reader = None;
         }
     }
 
@@ -284,13 +221,15 @@ impl Overlay {
         }
     }
 
-    fn tool(&mut self, tool: Tool, cx: &mut Context<Self>) {
-        match tool {
-            Tool::Close => self.finish(Outcome::Cancel, cx),
-            Tool::Copy => self.copy(cx),
-            Tool::Save => self.save(cx),
-            Tool::Pin => self.pin(cx),
-            _ => self.note = Some("下一版本提供".into()),
+    /// A tool bar button was pressed.
+    pub(crate) fn pressed(&mut self, press: Press, cx: &mut Context<Self>) {
+        match press {
+            Press::Close => self.finish(Outcome::Cancel, cx),
+            Press::Copy => self.copy(cx),
+            Press::Save => self.save(cx),
+            Press::Pin => self.pin(cx),
+            Press::Run(action) => self.run(action, cx),
+            Press::Later => self.note = Some("下一版本提供".into()),
         }
         cx.notify();
     }
@@ -329,6 +268,10 @@ impl Overlay {
             }
             return;
         }
+        if self.text_down(e.position, e.click_count) {
+            cx.notify();
+            return;
+        }
         if e.click_count >= 2 && !self.selection.is_detecting() {
             let p = self.to_image(e.position);
             if self.selection.rect().contains(p) {
@@ -348,6 +291,8 @@ impl Overlay {
                 self.ann.moved(self.to_pt(e.position));
                 self.mark_changed();
             }
+        } else if self.is_picking() {
+            self.text_moved(e.position);
         } else if e.pressed_button == Some(MouseButton::Left) {
             self.selection.pointer_move(p);
         }
@@ -361,6 +306,11 @@ impl Overlay {
                 self.mark_changed();
                 cx.notify();
             }
+            return;
+        }
+        if self.is_picking() {
+            self.text_up();
+            cx.notify();
             return;
         }
         let p = self.to_image(e.position);
@@ -417,10 +367,14 @@ impl Overlay {
         }
         let step = step(m);
         match (k.key.as_str(), m.platform) {
+            // Escape leaves the text first, then the capture.
+            ("escape", _) if self.reader.is_some() => self.reader = None,
             ("escape", _) => self.finish(Outcome::Cancel, cx),
-            ("c", true) | ("enter", false) => self.copy(cx),
+            ("c", true) => self.copy_picked(cx),
+            ("enter", false) => self.enter(cx),
             ("s", true) => self.save(cx),
             ("p", true) => self.pin(cx),
+            ("a", true) if self.pick_all() => {}
             ("a", true) => self.selection.select_all(),
             ("s", false) => self.selection.reset(),
             ("k", false) => {
@@ -550,6 +504,9 @@ impl Render for Overlay {
         let dark =
             matches!(window.appearance(), WindowAppearance::Dark | WindowAppearance::VibrantDark);
         let pal = Palette::new(dark);
+        if self.reader.as_ref().is_some_and(|r| !r.is_of(self.selection.rect())) {
+            self.reader = None;
+        }
         if self.marked_stale {
             self.marked_stale = false;
             let r = self.selection.rect();
@@ -574,17 +531,20 @@ impl Render for Overlay {
         let (vw, vh) = (f32::from(view.width), f32::from(view.height));
 
         // What is outlined: the hovered window while detecting, else the selection.
+        let detecting = self.selection.is_detecting() && self.reader.is_none();
         let hovered = self
-            .selection
-            .is_detecting()
-            .then(|| self.pointer.and_then(|p| self.frame.window_at(p)).map(|w| w.rect))
-            .flatten()
+            .pointer
+            .filter(|_| detecting)
+            .and_then(|p| self.frame.window_at(p))
+            .map(|w| w.rect)
             .map(|r| r.clamped(self.frame.size()));
         let shown = hovered.unwrap_or(self.selection.rect());
         let held = self.pointer.and_then(|p| self.selection.handle_at(p, self.tolerance()));
         let in_sel = self.pointer.is_some_and(|p| self.selection.rect().contains(p));
         let cursor = if self.annotating {
             if in_sel { self.ann.cursor() } else { CursorStyle::Arrow }
+        } else if self.is_picking() || self.pointer.is_some_and(|p| self.over_text(p)) {
+            CursorStyle::IBeam
         } else {
             cursor_for(held, self.selection.is_dragging())
         };
@@ -619,6 +579,7 @@ impl Render for Overlay {
                     .h(self.pt(shown.height)),
             );
         }
+        root = root.children(self.text_marks(pal));
         root = root.child(self.outline(shown, hovered.is_some(), pal));
         if let Some(b) = self.ann.selection_bounds().filter(|_| self.annotating) {
             let s = self.scale();
@@ -637,13 +598,20 @@ impl Render for Overlay {
         if !self.selection.is_detecting() || hovered.is_none() {
             root = root.child(self.size_bar(shown, vw, pal, cx));
             if !self.selection.is_dragging() {
-                root = root.child(self.tool_bar(shown, vw, vh, pal, cx));
-                if !self.selection.is_detecting() || !self.selection.is_whole() {
-                    root = root.child(self.edit_bars(shown, vw, vh, pal, cx));
+                let (x0, x1) = (f32::from(self.pt(shown.x)), f32::from(self.pt(shown.right())));
+                let bar = toolbar::left(x0, x1, vw);
+                let bottom = f32::from(self.pt(shown.bottom()));
+                root = root.child(toolbar::bar(&self.actions, bar, bottom, vh, pal, cx));
+                if self.reader.is_some()
+                    || !self.selection.is_detecting()
+                    || !self.selection.is_whole()
+                {
+                    root = root.child(self.below(shown, vw, vh, pal, cx));
                 }
             }
         }
         if !self.annotating
+            && self.reader.is_none()
             && let Some(p) = self.all_formats.or(self.pointer)
         {
             root = root.child(self.mouse_bar(p, vw, vh, pal, cx));
@@ -788,11 +756,17 @@ impl Overlay {
             .child(label)
     }
 
-    /// The markup bars below the selection (above it, or inside its
-    /// bottom, when there is no room).
-    fn edit_bars(&self, r: Rect, vw: f32, vh: f32, pal: Palette, cx: &mut Context<Self>) -> Div {
+    /// What goes below the selection (above it, or inside its bottom, when
+    /// there is no room): what a plugin read, then the markup bars.
+    fn below(&self, r: Rect, vw: f32, vh: f32, pal: Palette, cx: &mut Context<Self>) -> Div {
+        let strip = self.reader.as_ref().map(|reader| self.strip(reader, pal, cx));
+        let bars = !self.selection.is_detecting() || !self.selection.is_whole();
         let width = annotate::bars_width();
-        let height = annotate::BARS_HEIGHT;
+        let height = match (strip.is_some(), bars) {
+            (true, true) => reader::STRIP + theme::GAP / 2.0 + annotate::BARS_HEIGHT,
+            (true, false) => reader::STRIP,
+            (false, _) => annotate::BARS_HEIGHT,
+        };
         let (top, bottom) = (f32::from(self.pt(r.y)), f32::from(self.pt(r.bottom())));
         let y = if bottom + theme::GAP + height <= vh {
             bottom + theme::GAP
@@ -806,86 +780,30 @@ impl Overlay {
             .absolute()
             .left(px(x))
             .top(px(y))
-            .occlude()
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(annotate::bars(
-                &self.ann,
-                pal,
-                cx,
-                |v: &mut Overlay| {
-                    v.annotating = true;
-                    v.marked_stale = true;
-                    &mut v.ann
-                },
-                |v: &mut Overlay, _, _| {
-                    v.annotating = false;
-                    v.ann.selected = None;
-                },
-            ))
-    }
-
-    fn tool_bar(
-        &self,
-        r: Rect,
-        vw: f32,
-        vh: f32,
-        pal: Palette,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let pad = 4.0;
-        let height = Tool::ALL.len() as f32 * theme::TOOL + pad * 2.0;
-        let width = theme::TOOL + pad * 2.0;
-        let (x0, x1) = (f32::from(self.pt(r.x)), f32::from(self.pt(r.right())));
-        let left = if x1 + theme::GAP + width <= vw {
-            x1 + theme::GAP
-        } else if x0 - theme::GAP - width >= 0.0 {
-            x0 - theme::GAP - width
-        } else {
-            x1 - theme::GAP - width
-        };
-        // Bottom aligned with the selection, as eSearch places it.
-        let top =
-            (f32::from(self.pt(r.bottom())) - height).clamp(4.0, (vh - height - 4.0).max(4.0));
-
-        let buttons = Tool::ALL.into_iter().map(|tool| {
-            let ready = tool.ready();
-            let label: SharedString = if ready {
-                tool.label().into()
-            } else {
-                format!("{}（下一版本）", tool.label()).into()
-            };
-            div()
-                .id(tool.icon())
-                .size(px(theme::TOOL))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(theme::CONTROL_RADIUS))
-                .when(ready, |d| d.hover(|d| d.bg(pal.hover)).cursor(CursorStyle::PointingHand))
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(cx.listener(move |this, _, _, cx| this.tool(tool, cx)))
-                .tooltip(move |_, cx| -> AnyView { cx.new(|_| Tip(label.clone(), pal)).into() })
-                .child(svg().path(tool.icon()).size(px(18.0)).text_color(if ready {
-                    pal.text
-                } else {
-                    pal.subtle.opacity(0.45)
-                }))
-        });
-        div()
-            .id("tools")
-            .absolute()
-            .left(px(left))
-            .top(px(top))
-            .p(px(pad))
             .flex()
             .flex_col()
-            .rounded(px(theme::RADIUS))
-            .bg(pal.surface)
-            .border_1()
-            .border_color(pal.separator)
-            .shadow_md()
+            .items_start()
+            .gap(px(theme::GAP / 2.0))
             .occlude()
-            .children(buttons)
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .children(strip)
+            .children(bars.then(|| {
+                annotate::bars(
+                    &self.ann,
+                    pal,
+                    cx,
+                    |v: &mut Overlay| {
+                        v.annotating = true;
+                        v.reader = None;
+                        v.marked_stale = true;
+                        &mut v.ann
+                    },
+                    |v: &mut Overlay, _, _| {
+                        v.annotating = false;
+                        v.ann.selected = None;
+                    },
+                )
+            }))
     }
 
     fn mouse_bar(
@@ -1011,3 +929,6 @@ impl Overlay {
             .child(info)
     }
 }
+
+#[cfg(test)]
+mod tests;

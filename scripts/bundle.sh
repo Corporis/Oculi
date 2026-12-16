@@ -4,10 +4,8 @@
 # certificate when the keychain has one, else ad hoc.
 set -eu
 cd "$(dirname "$0")/.."
-# The oldest macOS Oculi runs on, the same as Cordis; the binary and
-# Info.plist both take it from here.
-min_macos=26.0
-MACOSX_DEPLOYMENT_TARGET=$min_macos cargo build --release -p oculi
+min_macos=$(sed -n 's/^MACOSX_DEPLOYMENT_TARGET = "\(.*\)"/\1/p' .cargo/config.toml)
+cargo build --release -p oculi
 app=build/Oculi.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"

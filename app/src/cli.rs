@@ -29,6 +29,12 @@ pub struct Args {
     /// Pin an image file (in the running Oculi).
     #[arg(long, value_name = "FILE")]
     pub pin: Option<PathBuf>,
+    /// Run one plugin action on the image on stdin; Oculi starts itself so.
+    #[arg(long, num_args = 2, value_names = ["PLUGIN", "ACTION"], hide = true, exclusive = true)]
+    pub run_plugin: Option<Vec<String>>,
+    /// Let every plugin prepare its first run; Oculi starts itself so.
+    #[arg(long, hide = true, exclusive = true)]
+    pub warm_plugins: bool,
 }
 
 impl Args {

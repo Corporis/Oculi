@@ -34,15 +34,17 @@ evidence = "color::tests (CSS Color 4 reference values)"
 
 [[feature]]
 id = "CAP-TOOLBAR-001"
-title = "Vertical tool bar in eSearch order; close, copy, save work; the rest disabled with a 'next version' tip"
+title = "Vertical tool bar in eSearch order; close, OCR, pin, copy, save work; the rest disabled with a 'next version' tip"
 status = "partial"
-note = "OCR, search, QR, open-with, pin, live pin, record, long capture, translate: later milestones"
+evidence = "toolbar::tests"
+note = "Search, QR, open-with, live pin, record, long capture, translate: later milestones"
 
 [[feature]]
 id = "CAP-COPY-001"
-title = "⌘C, Enter or double click copies the selection as PNG and closes"
+title = "⌘C or double click copies the selection as PNG and closes"
 status = "done"
-note = "In eSearch Enter runs OCR; until OCR lands, Enter copies."
+note = "Enter runs OCR, as in eSearch; with no plugin that answers to it, Enter copies."
+evidence = "overlay::tests::without_a_plugin_enter_copies_the_image"
 
 [[feature]]
 id = "CAP-SAVE-001"
@@ -188,3 +190,36 @@ id = "ANN-PRO-MAGNIFIER"
 title = "Magnifier: a source box drawn twice its size beside it, joined by a dashed line"
 status = "done"
 evidence = "oculi-render tests::the_magnifier_copies_its_source_enlarged"
+
+# Text recognition (milestone 3), a plugin: plugins/ocr. Measured in spec/ocr.md.
+
+[[feature]]
+id = "OCR-001"
+title = "Enter or the tool bar reads the selection as it looks, in a process of its own that Escape stops"
+status = "done"
+evidence = "overlay::tests::escape_leaves_the_text_then_the_capture, worker::tests"
+
+[[feature]]
+id = "OCR-PICK-001"
+title = "Text is picked on the picture: drag, double click a word, triple click a row, ⌘A; a drag down one column leaves the next alone"
+status = "done"
+evidence = "reading::tests, overlay::tests::text_is_picked_where_the_selection_put_it"
+
+[[feature]]
+id = "OCR-COPY-001"
+title = "Enter copies the picked text or all of it, ⌘C the picked text or the image; both close"
+status = "done"
+evidence = "overlay::tests::enter_takes_only_what_is_picked, the_copy_key_copies_the_image_until_text_is_picked"
+
+[[feature]]
+id = "OCR-SYSTEM-001"
+title = "The system's recogniser reads with nothing to download, and is made ready when Oculi starts"
+status = "done"
+evidence = "platform::vision::tests::every_character_is_where_it_is_drawn, oculi-plugin-ocr tests::warming_reads_the_sample"
+note = "macOS only; Windows.Media.Ocr later."
+
+[[feature]]
+id = "OCR-MODEL-001"
+title = "PP-OCRv6 small on request: size shown first, progress, cancel, SHA-256, delete; used at once when it arrives"
+status = "done"
+evidence = "oculi-models tests, overlay::tests::a_model_that_arrives_*"

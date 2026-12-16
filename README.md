@@ -8,8 +8,8 @@
 
 Oculi lives in the menu bar. Press **⌥C** and every display freezes under a
 selection you can draw, resize and nudge to the pixel. Mark it up, then copy
-it, save it, or pin it above your other windows. Offline OCR, screen recording
-and an agent come in later milestones.
+it, save it, pin it above your other windows, or pick the text right on it.
+Screen recording and an agent come in later milestones.
 
 Behaviour follows [eSearch](https://github.com/xushengfeng/eSearch). Oculi is
 a clean-room, native rewrite in Rust and [GPUI](https://www.gpui.rs), drawn in
@@ -30,7 +30,7 @@ the Corporis design language shared with
   colour. Right click lists the colour in HEX, RGB, HSL, HSV, HWB, LAB, LCH,
   OKLAB, OKLCH and CMYK; click one to copy it.
 - **Markup.** The edit bar sits beside the selection; see [Markup](#markup).
-- **Tool bar.** Close, pin, copy and save work today. The other tools are
+- **Tool bar.** Close, text recognition, pin, copy and save work today. The other tools are
   shown, disabled, until their milestone lands.
 - **Every display.** Each display gets its own overlay on its own frozen image,
   at that display's scale.
@@ -39,7 +39,8 @@ the Corporis design language shared with
 |---|---|
 | ⌥C | Capture (global) |
 | Esc | Close |
-| ⌘C · Enter · double click | Copy the selection as PNG |
+| Enter | Read the text in the selection; see [Text](#text) |
+| ⌘C · double click | Copy the selection as PNG |
 | ⌘P | Pin the selection where it is |
 | ⌘S | Save as `Oculi-YYYY-MM-DD-HH-mm-ss-S.png` (Pictures by default) |
 | ⌘A | Select the whole display |
@@ -47,7 +48,24 @@ the Corporis design language shared with
 | K | Copy the colour under the pointer |
 | Right click | All colour formats |
 
-Until OCR lands, Enter copies; in eSearch, Enter runs OCR.
+## Text
+
+Press **Enter** and the text in the selection becomes text: drag over it on the
+picture itself, as in a document. Everything runs on your Mac.
+
+| Key | Does |
+|---|---|
+| Drag | Pick text; off the text, a drag still changes the selection |
+| Double click · triple click | Pick a word · a whole row |
+| ⌘A | Pick all the text |
+| Enter | Copy the picked text, or all of it, and close |
+| ⌘C | Copy the picked text; with none picked, the image |
+| Esc | Leave the text, then the capture |
+
+macOS's own recogniser reads by default. The strip under the selection offers a
+more accurate one, PP-OCRv6: a 31 MB download, made only when you click it, and
+removed from the same place. `spec/ocr.md` has the measurements. The first time
+Oculi starts, macOS prepares its recogniser in the background for up to a minute.
 
 ## Pins
 
@@ -128,7 +146,10 @@ prek install                           # run it before every commit; CI runs it 
 crates/oculi-core     selection state machine, size-bar arithmetic, colour formats; no UI toolkit
 crates/oculi-capture  freeze displays and list windows (xcap); no UI toolkit
 crates/oculi-render   draw markup, filters and crops into pixels; no UI toolkit
+crates/oculi-plugin   what a plugin adds and is given: data only; no UI toolkit
+crates/oculi-models   download, check and delete the models plugins name; no UI toolkit
 crates/oculi-ui       the GPUI overlay, pins and markup bars
+plugins/ocr           text recognition; links no UI toolkit, named only in app/src/builtins.rs
 app/                  menu bar, global shortcuts, single instance, CLI; unsafe only in app/src/platform
 spec/                 feature IDs, shortcuts, platform matrix, open questions
 ```
@@ -137,8 +158,8 @@ spec/                 feature IDs, shortcuts, platform matrix, open questions
 
 1. **Capture**: done.
 2. **Markup and pins**: done.
-3. Offline OCR, shown as a text card beside the selection.
-4. QR codes, image search, translation.
+3. **Text recognition**: done, as a plugin. Formulas to LaTeX, then pages to Markdown.
+4. QR codes, image search, translation, as plugins.
 5. Screen recording and long capture.
 6. Windows and Linux.
 

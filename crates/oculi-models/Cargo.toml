@@ -1,0 +1,19 @@
+[package]
+name = "oculi-models"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Download, check and delete the models plugins name. Nothing is fetched until asked. No UI toolkit."
+
+[dependencies]
+oculi-plugin = { workspace = true }
+sha2 = "0.10"
+tempfile = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+# The system's own TLS and trusted roots, so a company proxy works.
+ureq = { version = "3.6", default-features = false, features = ["native-tls"] }
+
+[lints]
+workspace = true

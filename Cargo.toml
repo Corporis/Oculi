@@ -4,7 +4,7 @@
 # it may be useful later".
 [workspace]
 resolver = "3"
-members = ["crates/oculi-core", "crates/oculi-capture", "crates/oculi-render", "crates/oculi-ui", "app"]
+members = ["crates/*", "plugins/*", "app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -16,6 +16,9 @@ license = "MIT"
 oculi-core = { path = "crates/oculi-core" }
 oculi-capture = { path = "crates/oculi-capture" }
 oculi-ui = { path = "crates/oculi-ui" }
+oculi-plugin = { path = "crates/oculi-plugin" }
+oculi-models = { path = "crates/oculi-models" }
+oculi-plugin-ocr = { path = "plugins/ocr" }
 oculi-render = { path = "crates/oculi-render" }
 # Design tokens are Cordis's, shared rather than copied (Corporis design language).
 cordis-ui = { git = "https://github.com/Corporis/Cordis", branch = "master" }
@@ -23,6 +26,8 @@ cordis-ui = { git = "https://github.com/Corporis/Cordis", branch = "master" }
 gpui = { git = "https://github.com/zed-industries/zed", tag = "v1.32.0", default-features = false }
 gpui_platform = { git = "https://github.com/zed-industries/zed", tag = "v1.32.0" }
 image = { version = "0.25", default-features = false, features = ["png"] }
+serde = { version = "1", features = ["derive"] }
+tempfile = "3"
 thiserror = "2"
 tracing = "0.1"
 

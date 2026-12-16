@@ -8,4 +8,8 @@ asset or icon is copied into this repository. The tool bar icons in
 The app icon is Oculi's own logo (`app/assets/Oculi-1024.png`).
 
 Dependencies: GPUI (Apache-2.0), xcap (Apache-2.0), tray-icon and
-global-hotkey (MIT/Apache-2.0), image (MIT/Apache-2.0), cordis-ui (MIT).
+global-hotkey (MIT/Apache-2.0), image (MIT/Apache-2.0), cordis-ui (MIT), oar-ocr-core (Apache-2.0), ONNX
+Runtime (MIT, linked statically), ureq (MIT/Apache-2.0).
+
+Models are downloaded by the person, not shipped: PP-OCRv6 small
+(PaddlePaddle, Apache-2.0), in the ONNX form the oar-ocr project publishes.

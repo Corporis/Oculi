@@ -1,12 +1,15 @@
 //! Oculi: lives in the menu bar; ⌥C freezes every display and opens the
 //! capture overlay on each; ⌥V pins the clipboard.
 
+mod builtins;
 mod cli;
 mod instance;
 mod pins;
 mod platform;
+mod plugins;
+mod worker;
 
-use std::{path::PathBuf, sync::Arc};
+use std::{path::PathBuf, rc::Rc, sync::Arc};
 
 use chrono::{Datelike, Timelike};
 use clap::Parser;
@@ -54,6 +57,10 @@ impl Global for ExportStyle {}
 struct Session(Vec<WindowHandle<Overlay>>);
 impl Global for Session {}
 
+/// The plugins and their downloads, for every capture.
+struct PluginHost(Rc<plugins::Plugins>);
+impl Global for PluginHost {}
+
 /// Kept alive for as long as Oculi runs: dropping either removes it.
 struct Shell {
     _tray: TrayIcon,
@@ -70,6 +77,20 @@ fn main() {
         .with_writer(std::io::stderr)
         .init();
     let args = cli::Args::parse();
+    if let Some([plugin, action]) = args.run_plugin.as_deref() {
+        let served = worker::serve(&builtins::plugins(), &plugins::models(), plugin, action);
+        std::process::exit(match served {
+            Ok(()) => 0,
+            Err(error) => {
+                eprintln!("oculi: {error}");
+                1
+            }
+        });
+    }
+    if args.warm_plugins {
+        worker::warm(&builtins::plugins());
+        return;
+    }
     if args.headless() {
         std::process::exit(match headless(&args) {
             Ok(()) => 0,
@@ -117,6 +138,9 @@ fn main() {
         cx.set_activation_policy(ActivationPolicy::Accessory);
         cx.set_global(Session::default());
         cx.set_global(ExportStyle::default());
+        let host = Rc::new(plugins::Plugins::new());
+        host.warm(cx);
+        cx.set_global(PluginHost(host));
         pins::install(cx);
         let tray = match tray(commands.clone()) {
             Ok(tray) => tray,
@@ -252,10 +276,12 @@ fn capture(cx: &mut App) {
         }
     };
     let pointer = platform::pointer();
+    let host = cx.global::<PluginHost>().0.clone();
     let mut windows = Vec::with_capacity(frames.len());
     let focused = frames.iter().position(|f| contains(f, pointer)).unwrap_or(0);
     for (i, frame) in frames.into_iter().enumerate() {
         let frame = Arc::new(frame);
+        let host = host.clone();
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds {
                 origin: point(px(0.0), px(0.0)),
@@ -273,7 +299,7 @@ fn capture(cx: &mut App) {
             ..Default::default()
         };
         let opened = cx.open_window(options, |window, cx| {
-            let view = cx.new(|cx| Overlay::new(frame, finish, cx));
+            let view = cx.new(|cx| Overlay::new(frame, host, finish, cx));
             window.focus(&view.read(cx).focus_handle(), cx);
             view
         });

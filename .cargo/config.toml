@@ -1,0 +1,4 @@
+# The oldest macOS Oculi runs on, the same as Cordis. `bundle.sh` writes it
+# into Info.plist from here.
+[env]
+MACOSX_DEPLOYMENT_TARGET = "26.0"

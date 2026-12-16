@@ -7,11 +7,16 @@ use std::{
     path::PathBuf,
 };
 
-fn socket() -> PathBuf {
-    let dir = std::env::var_os("HOME")
+/// Where Oculi keeps what is not the person's: its socket, its models.
+pub fn support_dir() -> PathBuf {
+    std::env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
-        .join("Library/Application Support/Oculi");
+        .join("Library/Application Support/Oculi")
+}
+
+fn socket() -> PathBuf {
+    let dir = support_dir();
     let _ = std::fs::create_dir_all(&dir);
     dir.join("oculi.sock")
 }

@@ -3,7 +3,11 @@
 - **Menu bar icon.** The menu bar wants a one-colour template; the logo is
   colourful. Oculi uses the logo's alpha silhouette, shape unchanged. Needs
   the owner's yes.
-- **Enter.** eSearch's Enter is OCR. Until OCR exists Enter copies.
+- **Vertical text.** It is read, but picked as if it ran left to right.
+- **Double click in Chinese and Japanese** picks up to the next punctuation
+  mark, not a dictionary word.
+- **`oar-ocr-core` instead of `oar-ocr`.** GPUI pins `unicode-properties`
+  0.1.3 and `oar-ocr` 0.11 wants 0.1.4; look again when GPUI moves.
 - **Selection across displays.** Each display has its own selection, as in
   eSearch; a selection spanning two displays is not supported.
 - **Goldens.** Figma Capture Light/Dark not yet exported to `goldens/`; the

@@ -1,12 +1,16 @@
 //! What the operating system does for Oculi that GPUI does not: the
 //! screen-recording permission, where the pointer is, and a pin window's
-//! frame, click-through, shadow and context menu. The only place
-//! with `unsafe`.
+//! frame, click-through, shadow and context menu; and its own text
+//! recognition. The only place with `unsafe`.
 
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg(target_os = "macos")]
+mod vision;
+#[cfg(target_os = "macos")]
 pub use mac::*;
+#[cfg(target_os = "macos")]
+pub use vision::read_text;
 
 #[cfg(not(target_os = "macos"))]
 mod other {
