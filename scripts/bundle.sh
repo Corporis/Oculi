@@ -36,5 +36,8 @@ identity=$(security find-identity -p codesigning | awk '/"Oculi Local Signing"/ 
 if [ -z "$identity" ]; then
   identity=$(security find-identity -v -p codesigning | awk '/"Apple Development: / { print $2; exit }')
 fi
-codesign --force --deep --sign "${identity:--}" "$app"
+codesign --force --deep --sign "${identity:--}" "$app" || {
+  echo "cannot sign: run this from Terminal, and choose Always Allow when macOS asks for the key" >&2
+  exit 1
+}
 echo "$app"
