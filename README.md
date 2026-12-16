@@ -100,7 +100,7 @@ oculi --pin image.png                  # pin an image file at the pointer
 
 ## Build
 
-macOS 13 or later, with Xcode installed (GPUI compiles Metal shaders).
+macOS 26 or later, with Xcode installed (GPUI compiles Metal shaders).
 
 ```bash
 ./scripts/bundle.sh                    # build/Oculi.app, release, signed
