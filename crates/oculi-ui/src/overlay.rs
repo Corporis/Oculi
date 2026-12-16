@@ -112,7 +112,7 @@ impl Tool {
             Tool::Search => "以图搜图",
             Tool::Qr => "识别二维码",
             Tool::Open => "其他应用打开",
-            Tool::Pin => "贴图  F3",
+            Tool::Pin => "贴图  ⌘P",
             Tool::PinLive => "实时贴图",
             Tool::Record => "录屏",
             Tool::Long => "长截屏",
@@ -420,7 +420,7 @@ impl Overlay {
             ("escape", _) => self.finish(Outcome::Cancel, cx),
             ("c", true) | ("enter", false) => self.copy(cx),
             ("s", true) => self.save(cx),
-            ("f3", _) => self.pin(cx),
+            ("p", true) => self.pin(cx),
             ("a", true) => self.selection.select_all(),
             ("s", false) => self.selection.reset(),
             ("k", false) => {

@@ -1,5 +1,5 @@
 //! Every pin, and what acts on several at once: the clipboard pin (⌥V),
-//! hide and show all (⇧F3), close all, the batch of ⇧-clicked pins, and
+//! hide and show all (⌥H), close all, the batch of ⇧-clicked pins, and
 //! each pin's menu.
 
 use std::rc::Rc;
@@ -33,6 +33,9 @@ impl WindowOps for MacOps {
     }
     fn set_frame(&self, window: &gpui::Window, frame: [f32; 4]) {
         platform::set_window_frame(window, frame);
+    }
+    fn screen(&self, window: &gpui::Window) -> Option<[f32; 4]> {
+        platform::window_screen(window)
     }
     fn set_passthrough(&self, window: &gpui::Window, on: bool) {
         platform::set_passthrough(window, on);
@@ -220,7 +223,7 @@ fn show_menu(id: u64, cx: &mut App) {
             &item(id, "zoom100", "缩放到 100%  0"),
             &check(id, "thumbnail", "缩略图  双击", pin.thumbnail),
             &PredefinedMenuItem::separator(),
-            &item(id, "hide", "隐藏所有贴图  ⇧F3"),
+            &item(id, "hide", "隐藏所有贴图  ⌥H"),
             &item(id, "close", &close_label),
         ])
     })();
@@ -270,7 +273,7 @@ fn set_all_visible(cx: &mut App, on: bool) {
     }
 }
 
-/// ⇧F3: hide every pin, or show them again.
+/// ⌥H: hide every pin, or show them again.
 pub fn toggle_hidden(cx: &mut App) {
     let hidden = !cx.global::<Pins>().hidden;
     cx.global_mut::<Pins>().hidden = hidden;

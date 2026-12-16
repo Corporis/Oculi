@@ -96,6 +96,13 @@ pub fn window_frame(window: &impl HasWindowHandle) -> Option<[f32; 4]> {
     Some([f.origin.x as f32, top as f32, f.size.width as f32, f.size.height as f32])
 }
 
+/// The frame of the display `window` is on, in the same space.
+pub fn window_screen(window: &impl HasWindowHandle) -> Option<[f32; 4]> {
+    let f = ns_window(window)?.screen()?.frame();
+    let top = primary_height()? - (f.origin.y + f.size.height);
+    Some([f.origin.x as f32, top as f32, f.size.width as f32, f.size.height as f32])
+}
+
 pub fn set_window_frame(window: &impl HasWindowHandle, [x, y, w, h]: [f32; 4]) {
     let (Some(win), Some(ph)) = (ns_window(window), primary_height()) else { return };
     let rect = NSRect::new(

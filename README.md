@@ -7,8 +7,9 @@
 **Screen capture that stays on your Mac.**
 
 Oculi lives in the menu bar. Press **⌥C** and every display freezes under a
-selection you can draw, resize and nudge to the pixel. Then copy it or save it.
-Offline OCR, pins, screen recording and an agent come in later milestones.
+selection you can draw, resize and nudge to the pixel. Mark it up, then copy
+it, save it, or pin it above your other windows. Offline OCR, screen recording
+and an agent come in later milestones.
 
 Behaviour follows [eSearch](https://github.com/xushengfeng/eSearch). Oculi is
 a clean-room, native rewrite in Rust and [GPUI](https://www.gpui.rs), drawn in
@@ -28,8 +29,9 @@ the Corporis design language shared with
 - **Mouse bar.** A 15 × 15 loupe follows the pointer, with its coordinates and
   colour. Right click lists the colour in HEX, RGB, HSL, HSV, HWB, LAB, LCH,
   OKLAB, OKLCH and CMYK; click one to copy it.
-- **Tool bar.** Close, copy and save work today. The other tools are shown,
-  disabled, until their milestone lands.
+- **Markup.** The edit bar sits beside the selection; see [Markup](#markup).
+- **Tool bar.** Close, pin, copy and save work today. The other tools are
+  shown, disabled, until their milestone lands.
 - **Every display.** Each display gets its own overlay on its own frozen image,
   at that display's scale.
 
@@ -38,6 +40,7 @@ the Corporis design language shared with
 | ⌥C | Capture (global) |
 | Esc | Close |
 | ⌘C · Enter · double click | Copy the selection as PNG |
+| ⌘P | Pin the selection where it is |
 | ⌘S | Save as `Oculi-YYYY-MM-DD-HH-mm-ss-S.png` (Pictures by default) |
 | ⌘A | Select the whole display |
 | S | Start again, with window detection |
@@ -46,6 +49,45 @@ the Corporis design language shared with
 
 Until OCR lands, Enter copies; in eSearch, Enter runs OCR.
 
+## Pins
+
+A pin is an image that floats above every window. Pin a selection with ⌘P,
+the clipboard with ⌥V (an image, an image file, or text as a card), or a file
+with `oculi --pin <file>`. Point at a pin for its markup, copy, save and close
+buttons; right click for everything else, including crop, invert, grayscale,
+shadow and click-through.
+
+| Key | Does |
+|---|---|
+| ⌥V | Pin the clipboard (global) |
+| ⌥H | Hide or show every pin (global) |
+| Drag | Move |
+| Wheel · + / - | Zoom; 0 is 100% |
+| ⌃ wheel · ⌃+ / ⌃- | Opacity |
+| Space, or a tool's key | Mark up |
+| 1 / 2 · 3 / 4 | Rotate left / right · flip horizontally / vertically |
+| Double click | Thumbnail |
+| ⇧ click | Select several, to act on together |
+| ⌘C · ⌘S | Copy · save, as shown |
+| Esc · ⌘W | Close |
+
+## Markup
+
+The same tools work in a capture and on a pin. Shapes stay objects: pick one
+to move, restyle or delete it, even after the capture became a pin.
+
+| Key | Tool | Key | Tool |
+|---|---|---|---|
+| V | Select | X | Mosaic |
+| R | Rectangle | B | Blur |
+| E | Ellipse | T | Text |
+| L | Line | N | Number |
+| A | Arrow | G | Magnifier |
+| P | Pen | D | Eraser |
+| M | Marker | | |
+
+⌘Z undoes, ⇧⌘Z redoes, ⌫ deletes the picked shape, Esc finishes.
+
 ## Command line
 
 ```bash
@@ -53,6 +95,7 @@ oculi --save --clipboard               # whole display under the pointer → cli
 oculi --save --path ~/Desktop          # … → a PNG in that folder
 oculi --save --path . --delay 2000     # after two seconds
 oculi --capture                        # open the overlay (in the running Oculi)
+oculi --pin image.png                  # pin an image file at the pointer
 ```
 
 ## Build
@@ -60,13 +103,19 @@ oculi --capture                        # open the overlay (in the running Oculi)
 macOS 13 or later, with Xcode installed (GPUI compiles Metal shaders).
 
 ```bash
-./scripts/bundle.sh                    # build/Oculi.app, release, signed ad hoc
+./scripts/bundle.sh                    # build/Oculi.app, release, signed
 open build/Oculi.app
 ```
 
 On first launch, macOS asks for **Screen Recording** permission. Without it, a
 capture would show only the wallpaper, so Oculi opens System Settings instead.
 Quit and reopen Oculi after you allow it.
+
+`bundle.sh` signs with a code-signing certificate named `Oculi Local Signing`
+when your keychain has one, so the permission survives rebuilds. Without it the
+signature is ad hoc, and macOS asks again after every build. To make one, open
+Keychain Access › Certificate Assistant › Create a Certificate, with type Code
+Signing.
 
 ```bash
 python3 scripts/check.py               # fmt, clippy -D warnings, tests, crate boundaries
@@ -78,17 +127,18 @@ git config core.hooksPath .githooks    # run it before every commit
 ```text
 crates/oculi-core     selection state machine, size-bar arithmetic, colour formats; no UI toolkit
 crates/oculi-capture  freeze displays and list windows (xcap); no UI toolkit
-crates/oculi-ui       the GPUI overlay
-app/                  menu bar, ⌥C, single instance, CLI; unsafe only in app/src/platform
+crates/oculi-render   draw markup, filters and crops into pixels; no UI toolkit
+crates/oculi-ui       the GPUI overlay, pins and markup bars
+app/                  menu bar, global shortcuts, single instance, CLI; unsafe only in app/src/platform
 spec/                 feature IDs, shortcuts, platform matrix, open questions
 ```
 
 ## Roadmap
 
 1. **Capture**: done.
-2. Annotation: edit bar, shapes, text, mosaic.
+2. **Markup and pins**: done.
 3. Offline OCR, shown as a text card beside the selection.
-4. Pins, QR codes, image search, translation.
+4. QR codes, image search, translation.
 5. Screen recording and long capture.
 6. Windows and Linux.
 

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Assemble build/Oculi.app from a release build: menu bar only (LSUIElement),
-# the logo as its icon, signed ad hoc so macOS can remember its permission.
+# the logo as its icon, signed with the local "Oculi Local Signing"
+# certificate when the keychain has one, else ad hoc.
 set -eu
 cd "$(dirname "$0")/.."
 cargo build --release -p oculi
@@ -28,5 +29,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>NSScreenCaptureUsageDescription</key><string>Oculi captures the screen you select.</string>
 </dict></plist>
 PLIST
-codesign --force --deep --sign - "$app"
+# A stable certificate keeps the Screen Recording permission across builds;
+# an ad hoc signature changes with every one.
+identity=$(security find-identity -p codesigning | awk '/"Oculi Local Signing"/ { print $2; exit }')
+codesign --force --deep --sign "${identity:--}" "$app"
 echo "$app"

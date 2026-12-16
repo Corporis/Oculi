@@ -21,6 +21,9 @@ mod other {
     pub fn window_frame(_: &impl raw_window_handle::HasWindowHandle) -> Option<[f32; 4]> {
         None
     }
+    pub fn window_screen(_: &impl raw_window_handle::HasWindowHandle) -> Option<[f32; 4]> {
+        None
+    }
     pub fn set_window_frame(_: &impl raw_window_handle::HasWindowHandle, _: [f32; 4]) {}
     pub fn set_passthrough(_: &impl raw_window_handle::HasWindowHandle, _: bool) {}
     pub fn set_shadow(_: &impl raw_window_handle::HasWindowHandle, _: bool) {}

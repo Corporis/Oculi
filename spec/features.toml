@@ -93,7 +93,7 @@ evidence = "oculi-render tests::frame_rounds_corners_and_pads_for_the_shadow"
 
 [[feature]]
 id = "PIN-001"
-title = "Pin the selection (tool bar or F3) where it was; pin the clipboard (⌥V: image, image file or text card); oculi --pin <file>"
+title = "Pin the selection (tool bar or ⌘P) where it was; pin the clipboard (⌥V: image, image file or text card); oculi --pin <file>"
 status = "done"
 
 [[feature]]
@@ -121,8 +121,14 @@ note = "Native macOS menu instead of a drawn one: it is never clipped by a small
 
 [[feature]]
 id = "PIN-006"
-title = "⇧F3 hides and shows every pin; menu bar closes all and releases click-through"
+title = "⌥H hides and shows every pin; menu bar closes all and releases click-through"
 status = "done"
+
+[[feature]]
+id = "PIN-007"
+title = "Hovering a pin shows markup, copy, save and close; a tool's key starts markup; the markup bars stay on screen"
+status = "done"
+evidence = "oculi-ui pin::tests"
 
 [[feature]]
 id = "PIN-PRO-CROP"

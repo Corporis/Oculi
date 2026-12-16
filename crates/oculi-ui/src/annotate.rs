@@ -298,7 +298,7 @@ pub(crate) fn icon_button(
         }))
 }
 
-fn bar(pal: Palette) -> Div {
+pub(crate) fn bar(pal: Palette) -> Div {
     div()
         .flex()
         .items_center()

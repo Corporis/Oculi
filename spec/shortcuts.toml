@@ -15,10 +15,10 @@ nudge = { esearch = "arrows; Ctrl ×5, Shift ×10", oculi = "arrows; ⌃ ×5, �
 
 [pin]
 # Snipaste-like; its docs were unreachable from this machine, see unresolved.md.
-pin_selection = "F3 (in the capture)"
+pin_selection = "⌘P (in the capture)"
 pin_clipboard = "⌥V (global)"
-hide_all = "⇧F3 (global)"
-markup = "Space"
+hide_all = "⌥H (global)"
+markup = "Space, the hover bar's pen, or a tool's key"
 zoom = "wheel, + / -, 0 = 100%"
 opacity = "⌃ wheel, ⌃+ / ⌃-"
 rotate = "1 left, 2 right"

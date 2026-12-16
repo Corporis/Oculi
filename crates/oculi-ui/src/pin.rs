@@ -10,13 +10,14 @@ use std::{
 use gpui::{
     App, Context, CursorStyle, ExternalPaths, FocusHandle, Focusable, ImageSource,
     InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ObjectFit, ParentElement, Render, RenderImage, ScrollDelta, ScrollEvent, Styled,
-    StyledImage, Window, WindowAppearance, div, img, prelude::FluentBuilder, px,
+    MouseUpEvent, ObjectFit, ParentElement, Render, RenderImage, ScrollDelta, ScrollEvent,
+    StatefulInteractiveElement, Styled, StyledImage, Window, WindowAppearance, div, img,
+    prelude::FluentBuilder, px,
 };
 use image::RgbaImage;
 use oculi_core::{
     Point, Rect, Selection, Size,
-    annot::{Pt, Shape},
+    annot::{Pt, Shape, Tool},
     pin::Pin,
 };
 
@@ -73,6 +74,11 @@ pub struct PinView {
     source: Arc<RgbaImage>,
     ann: Annotator,
     annotating: bool,
+    /// Where the markup bars start, from the window's top.
+    bars_top: f32,
+    /// Markup moved the pin so its bars fit: where it was, and where it went.
+    moved_for_bars: Option<((f32, f32), (f32, f32))>,
+    hovered: bool,
     /// Crop mode: a selection over the shown image, in shown pixels.
     cropping: Option<Selection>,
     image: Option<Arc<RenderImage>>,
@@ -102,6 +108,9 @@ impl PinView {
             source: Arc::new(source),
             ann: Annotator::with_shapes(shapes),
             annotating: false,
+            bars_top: 0.0,
+            moved_for_bars: None,
+            hovered: false,
             cropping: None,
             image: None,
             stale: true,
@@ -140,7 +149,7 @@ impl PinView {
     pub fn window_size(&self) -> (f32, f32) {
         let (w, h) = self.pin.size();
         if self.annotating {
-            (w.max(annotate::bars_width()), h + theme::GAP + annotate::BARS_HEIGHT)
+            (w.max(annotate::bars_width()), h.max(self.bars_top + annotate::BARS_HEIGHT))
         } else {
             (w, h)
         }
@@ -168,12 +177,49 @@ impl PinView {
     }
 
     /// Resize the window to what is shown, moving its origin by `shift`.
-    fn fit(&self, shift: (f32, f32), window: &mut Window, cx: &App) {
+    fn fit(&mut self, shift: (f32, f32), window: &mut Window, cx: &App) {
         let Some(ops) = Ops::get(cx) else { return };
         let Some([x, y, _, _]) = ops.frame(window) else { return };
+        let at = (x + shift.0, y + shift.1);
+        if self.annotating {
+            let h = self.pin.size().1;
+            self.bars_top = match ops.screen(window) {
+                Some(screen) => bars_top(at.1, h, screen),
+                None => h + theme::GAP,
+            };
+        }
         let (w, h) = self.window_size();
-        let frame: Frame = [x + shift.0, y + shift.1, w, h];
+        let frame: Frame = [at.0, at.1, w, h];
         ops.set_frame(window, frame);
+    }
+
+    /// Start or leave markup. A pin near a screen edge moves just enough
+    /// for its bars to show, and goes back afterwards unless it was moved.
+    fn toggle_markup(&mut self, window: &mut Window, cx: &App) {
+        self.pin.thumbnail = false;
+        self.cropping = None;
+        self.annotating = !self.annotating;
+        let frame = Ops::get(cx).and_then(|o| Some((o.frame(window)?, o.screen(window)?)));
+        let mut shift = (0.0, 0.0);
+        if self.annotating {
+            self.moved_for_bars = None;
+            if let Some(([x, y, _, _], screen)) = frame {
+                shift = shift_for_bars((x, y), self.pin.size(), screen);
+                if shift != (0.0, 0.0) {
+                    self.moved_for_bars = Some(((x, y), (x + shift.0, y + shift.1)));
+                }
+            }
+        } else {
+            self.ann.settle();
+            self.ann.selected = None;
+            if let (Some((from, to)), Some(([x, y, _, _], _))) = (self.moved_for_bars.take(), frame)
+                && (x - to.0).abs() < 1.0
+                && (y - to.1).abs() < 1.0
+            {
+                shift = (from.0 - x, from.1 - y);
+            }
+        }
+        self.fit(shift, window, cx);
     }
 
     fn show_hint(&mut self, cx: &mut Context<Self>) {
@@ -191,16 +237,7 @@ impl PinView {
             PinAction::Copy => self.emit(PinEvent::Copy(self.export()), cx),
             PinAction::Save => self.emit(PinEvent::Save(self.export()), cx),
             PinAction::Close => self.emit(PinEvent::Close, cx),
-            PinAction::Annotate => {
-                self.pin.thumbnail = false;
-                self.cropping = None;
-                self.annotating = !self.annotating;
-                if !self.annotating {
-                    self.ann.settle();
-                    self.ann.selected = None;
-                }
-                self.fit((0.0, 0.0), window, cx);
-            }
+            PinAction::Annotate => self.toggle_markup(window, cx),
             PinAction::Crop => {
                 self.annotating = false;
                 self.pin.thumbnail = false;
@@ -418,6 +455,17 @@ impl PinView {
                 return;
             }
         }
+        // A tool's key starts markup with it, as in the capture.
+        if !self.annotating
+            && !m.platform
+            && !m.control
+            && !m.alt
+            && let Some(tool) = Tool::from_key(key)
+        {
+            self.ann.set_tool(tool);
+            self.act(PinAction::Annotate, window, cx);
+            return;
+        }
         let action = match (key, m.platform, m.control) {
             ("escape", false, _) | ("w", true, _) => PinAction::Close,
             ("c", true, _) => PinAction::Copy,
@@ -457,6 +505,72 @@ impl PinView {
         self.fit((0.0, 0.0), window, cx);
         self.redraw(cx);
     }
+}
+
+/// Room the hover bar's four buttons need, and its markup button alone.
+const HOVER_BAR: (f32, f32) = (4.0 * theme::TOOL + 32.0, theme::TOOL + 22.0);
+const HOVER_BUTTON: (f32, f32) = (theme::TOOL + 22.0, theme::TOOL + 22.0);
+
+impl PinView {
+    /// Under the pointer, a pin offers markup, copy, save and close in its
+    /// top right corner; a small one only markup, a tiny one nothing.
+    fn hover_bar(&self, pal: Palette, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        let (w, h) = self.pin.size();
+        if !self.hovered
+            || self.annotating
+            || self.cropping.is_some()
+            || self.pin.thumbnail
+            || w < HOVER_BUTTON.0
+            || h < HOVER_BUTTON.1
+        {
+            return None;
+        }
+        let all = [
+            ("icons/t-pen.svg", "标注  Space", PinAction::Annotate),
+            ("icons/copy.svg", "复制  ⌘C", PinAction::Copy),
+            ("icons/save.svg", "保存  ⌘S", PinAction::Save),
+            ("icons/close.svg", "关闭  Esc", PinAction::Close),
+        ];
+        let shown = if w >= HOVER_BAR.0 { all.len() } else { 1 };
+        let buttons = all.into_iter().take(shown).map(|(icon, label, action)| {
+            annotate::icon_button(format!("hover-{icon}"), icon, label, false, true, pal).on_click(
+                cx.listener(move |v, _, window, cx| {
+                    window.focus(&v.focus, cx);
+                    v.act(action, window, cx);
+                }),
+            )
+        });
+        Some(
+            annotate::bar(pal)
+                .absolute()
+                .top(px(6.0))
+                .left(px(w - 6.0 - (shown as f32 * (theme::TOOL + 2.0) + 8.0)))
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .children(buttons),
+        )
+    }
+}
+
+/// Where the bars start for a pin `h` tall at `y`: below it, or over its
+/// visible bottom when the screen ends first.
+fn bars_top(y: f32, h: f32, [_, sy, _, sh]: Frame) -> f32 {
+    let bottom = sy + sh - y;
+    if h + theme::GAP + annotate::BARS_HEIGHT <= bottom {
+        h + theme::GAP
+    } else {
+        (h.min(bottom) - theme::GAP - annotate::BARS_HEIGHT).max(0.0)
+    }
+}
+
+/// How far to move a pin so that it and its bars are on the screen; an
+/// axis that cannot fit stays.
+fn shift_for_bars(at: (f32, f32), (w, h): (f32, f32), [sx, sy, sw, sh]: Frame) -> (f32, f32) {
+    let axis = |at: f32, len: f32, from: f32, span: f32| {
+        if len > span { 0.0 } else { at.clamp(from, from + span - len) - at }
+    };
+    let with_bars = h + theme::GAP + annotate::BARS_HEIGHT;
+    let tall = if with_bars <= sh { with_bars } else { h };
+    (axis(at.0, w.max(annotate::bars_width()), sx, sw), axis(at.1, tall, sy, sh))
 }
 
 impl Focusable for PinView {
@@ -565,6 +679,10 @@ impl Render for PinView {
             .relative()
             .cursor(cursor)
             .font_family(".SystemUIFont")
+            .on_hover(cx.listener(|v, on: &bool, _, cx| {
+                v.hovered = *on;
+                cx.notify();
+            }))
             .on_key_down(cx.listener(Self::key_down))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::right_down))
@@ -573,14 +691,27 @@ impl Render for PinView {
             .on_scroll(cx.listener(Self::scroll))
             .on_drop(cx.listener(Self::dropped))
             .child(picture)
+            .children(self.hover_bar(pal, cx))
             .when(self.annotating, |d| {
-                d.child(div().absolute().left_0().top(px(h + theme::GAP)).child(annotate::bars(
+                let bars = annotate::bars(
                     &self.ann,
                     pal,
                     cx,
-                    |v: &mut PinView| &mut v.ann,
+                    |v: &mut PinView| {
+                        v.stale = true;
+                        &mut v.ann
+                    },
                     |v: &mut PinView, window, cx| v.act(PinAction::Annotate, window, cx),
-                )))
+                );
+                let over = self.bars_top < h;
+                d.child(div().absolute().left_0().top(px(self.bars_top)).child(bars).when(
+                    over,
+                    |d| {
+                        // Over the image, a press between buttons must not draw.
+                        d.occlude()
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    },
+                ))
             })
     }
 }
@@ -604,4 +735,40 @@ fn crop_marks(sel: &Selection, px_per_point: f32, pal: Palette) -> Vec<gpui::Div
     .collect();
     v.push(block(r.x, r.y, r.width, r.height).border_1().border_color(pal.accent));
     v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SCREEN: Frame = [0.0, 0.0, 1440.0, 900.0];
+
+    #[test]
+    fn bars_sit_below_a_pin_with_room() {
+        assert_eq!(shift_for_bars((100.0, 100.0), (300.0, 200.0), SCREEN), (0.0, 0.0));
+        assert_eq!(bars_top(100.0, 200.0, SCREEN), 200.0 + theme::GAP);
+    }
+
+    #[test]
+    fn a_pin_in_the_corner_moves_until_its_bars_show() {
+        let (dx, dy) = shift_for_bars((1300.0, 750.0), (100.0, 100.0), SCREEN);
+        assert!(dx < 0.0 && dy < 0.0);
+        let top = bars_top(750.0 + dy, 100.0, SCREEN);
+        assert_eq!(top, 100.0 + theme::GAP);
+        assert!(750.0 + dy + top + annotate::BARS_HEIGHT <= 900.01);
+    }
+
+    #[test]
+    fn a_full_screen_pin_stays_and_has_its_bars_inside() {
+        assert_eq!(shift_for_bars((0.0, 0.0), (1440.0, 900.0), SCREEN), (0.0, 0.0));
+        let top = bars_top(0.0, 900.0, SCREEN);
+        assert!(top > 0.0 && top + annotate::BARS_HEIGHT <= 900.0);
+    }
+
+    #[test]
+    fn a_display_left_of_the_primary_keeps_its_pins() {
+        let left = [-1440.0, 0.0, 1440.0, 900.0];
+        let (dx, _) = shift_for_bars((-120.0, 100.0), (100.0, 100.0), left);
+        assert!(dx < 0.0);
+    }
 }

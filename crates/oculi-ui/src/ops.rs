@@ -12,6 +12,8 @@ pub type Frame = [f32; 4];
 pub trait WindowOps {
     fn frame(&self, window: &Window) -> Option<Frame>;
     fn set_frame(&self, window: &Window, frame: Frame);
+    /// The display the window is on, in the same space as its frame.
+    fn screen(&self, window: &Window) -> Option<Frame>;
     fn set_passthrough(&self, window: &Window, on: bool);
     fn set_shadow(&self, window: &Window, on: bool);
 }

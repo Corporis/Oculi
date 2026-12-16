@@ -30,7 +30,7 @@ use tray_icon::{
 /// eSearch's default capture shortcut.
 const HOTKEY_TITLE: &str = "⌥C";
 const PIN_HOTKEY_TITLE: &str = "⌥V";
-const HIDE_PINS_TITLE: &str = "⇧F3";
+const HIDE_PINS_TITLE: &str = "⌥H";
 
 enum Command {
     Capture,
@@ -210,7 +210,7 @@ fn hotkey(commands: async_channel::Sender<Command>) -> Option<GlobalHotKeyManage
     let keys = [
         (HotKey::new(Some(Modifiers::ALT), Code::KeyC), HOTKEY_TITLE),
         (HotKey::new(Some(Modifiers::ALT), Code::KeyV), PIN_HOTKEY_TITLE),
-        (HotKey::new(Some(Modifiers::SHIFT), Code::F3), HIDE_PINS_TITLE),
+        (HotKey::new(Some(Modifiers::ALT), Code::KeyH), HIDE_PINS_TITLE),
     ];
     for (key, title) in keys {
         if let Err(error) = manager.register(key) {
