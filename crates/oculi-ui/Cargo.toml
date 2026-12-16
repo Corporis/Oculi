@@ -1,0 +1,18 @@
+[package]
+name = "oculi-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The capture overlay in GPUI: frozen screen, selection, size bar, mouse bar, tool bar."
+
+[dependencies]
+oculi-core = { workspace = true }
+oculi-capture = { workspace = true }
+cordis-ui = { workspace = true }
+gpui = { workspace = true }
+image = { workspace = true }
+anyhow = "1"
+
+[lints]
+workspace = true

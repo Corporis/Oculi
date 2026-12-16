@@ -1,0 +1,14 @@
+# eSearch defaults (defaultSetting.ts) and what Oculi binds now.
+[global]
+capture = { esearch = "Alt+C", oculi = "⌥C" }
+
+[capture]
+close = { esearch = "Escape", oculi = "Esc" }
+copy = { esearch = "Control+C", oculi = "⌘C, Enter (until OCR), double click" }
+save = { esearch = "Control+S", oculi = "⌘S" }
+ocr = { esearch = "Enter", oculi = "— (next milestone)" }
+select_all = { esearch = "Control+A", oculi = "⌘A" }
+reselect = { esearch = "S", oculi = "S" }
+copy_color = { esearch = "K", oculi = "K" }
+color_formats = { esearch = "right click", oculi = "right click" }
+nudge = { esearch = "arrows; Ctrl ×5, Shift ×10", oculi = "arrows; ⌃ ×5, ⇧ ×10" }

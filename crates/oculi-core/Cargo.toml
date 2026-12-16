@@ -1,0 +1,12 @@
+[package]
+name = "oculi-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Capture logic with no UI toolkit: selection state machine, size-bar arithmetic, colour formats, file names."
+
+[dependencies]
+
+[lints]
+workspace = true

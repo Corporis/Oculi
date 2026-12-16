@@ -1,0 +1,36 @@
+# Oculi — screen capture, offline OCR and pins, native on Rust + GPUI.
+#
+# Crates appear only when they have work to do; no layer is added "because
+# it may be useful later".
+[workspace]
+resolver = "3"
+members = ["crates/oculi-core", "crates/oculi-capture", "crates/oculi-ui", "app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98.1"
+license = "MIT"
+
+[workspace.dependencies]
+oculi-core = { path = "crates/oculi-core" }
+oculi-capture = { path = "crates/oculi-capture" }
+oculi-ui = { path = "crates/oculi-ui" }
+# Design tokens are Cordis's, shared rather than copied (Corporis design language).
+cordis-ui = { git = "https://github.com/Corporis/Cordis", branch = "master" }
+# Same GPUI tag as Cordis, so the two never build two copies.
+gpui = { git = "https://github.com/zed-industries/zed", tag = "v1.32.0", default-features = false }
+gpui_platform = { git = "https://github.com/zed-industries/zed", tag = "v1.32.0" }
+image = { version = "0.25", default-features = false, features = ["png"] }
+thiserror = "2"
+tracing = "0.1"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+lto = "thin"
+strip = "symbols"

@@ -1,0 +1,750 @@
+//! One display's capture overlay.
+//!
+//! Layout follows eSearch's capture window: the size bar centred above the
+//! selection, the tool bar beside it, the mouse bar following the pointer.
+//! Look follows the Figma "Oculi—draft" Capture frame.
+
+use std::{rc::Rc, sync::Arc};
+
+use gpui::{
+    AnyView, App, AppContext, Context, CursorStyle, Div, FocusHandle, Focusable, Hsla, ImageSource,
+    InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, ParentElement, Pixels, Render, RenderImage, SharedString, Stateful,
+    StatefulInteractiveElement, Styled, Window, WindowAppearance, div, img, prelude::FluentBuilder,
+    px, svg,
+};
+use image::RgbaImage;
+use oculi_capture::Frame;
+use oculi_core::{
+    Handle, Point, Rect, Selection,
+    color::{Format, Rgb},
+    expr,
+    selection::{Direction, Field, Release},
+};
+
+use crate::theme::{self, Palette};
+
+/// What the user chose. The app closes every overlay, then acts.
+pub enum Outcome {
+    Cancel,
+    Copy(RgbaImage),
+    Save(RgbaImage),
+}
+
+type OnOutcome = Rc<dyn Fn(Outcome, &mut App)>;
+
+/// A tool bar button, top to bottom, in eSearch's order (its editor button
+/// is left out: annotation is the next milestone).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tool {
+    Close,
+    Screens,
+    Ocr,
+    Search,
+    Qr,
+    Open,
+    Pin,
+    PinLive,
+    Record,
+    Long,
+    Translate,
+    Copy,
+    Save,
+}
+
+impl Tool {
+    const ALL: [Tool; 13] = [
+        Tool::Close,
+        Tool::Screens,
+        Tool::Ocr,
+        Tool::Search,
+        Tool::Qr,
+        Tool::Open,
+        Tool::Pin,
+        Tool::PinLive,
+        Tool::Record,
+        Tool::Long,
+        Tool::Translate,
+        Tool::Copy,
+        Tool::Save,
+    ];
+
+    fn icon(self) -> &'static str {
+        match self {
+            Tool::Close => "icons/close.svg",
+            Tool::Screens => "icons/screens.svg",
+            Tool::Ocr => "icons/ocr.svg",
+            Tool::Search => "icons/search.svg",
+            Tool::Qr => "icons/qr.svg",
+            Tool::Open => "icons/open.svg",
+            Tool::Pin => "icons/pin.svg",
+            Tool::PinLive => "icons/pinlive.svg",
+            Tool::Record => "icons/record.svg",
+            Tool::Long => "icons/long.svg",
+            Tool::Translate => "icons/translate.svg",
+            Tool::Copy => "icons/copy.svg",
+            Tool::Save => "icons/save.svg",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Tool::Close => "关闭  Esc",
+            Tool::Screens => "切换屏幕",
+            Tool::Ocr => "文字识别",
+            Tool::Search => "以图搜图",
+            Tool::Qr => "识别二维码",
+            Tool::Open => "其他应用打开",
+            Tool::Pin => "贴图",
+            Tool::PinLive => "实时贴图",
+            Tool::Record => "录屏",
+            Tool::Long => "长截屏",
+            Tool::Translate => "屏幕翻译",
+            Tool::Copy => "复制  ⌘C",
+            Tool::Save => "保存  ⌘S",
+        }
+    }
+
+    fn ready(self) -> bool {
+        matches!(self, Tool::Close | Tool::Copy | Tool::Save)
+    }
+}
+
+pub struct Overlay {
+    frame: Arc<Frame>,
+    image: Arc<RenderImage>,
+    selection: Selection,
+    /// The pointer, in image pixels.
+    pointer: Option<Point>,
+    /// The size bar field being typed into, and what is typed.
+    editing: Option<(Field, String)>,
+    /// Right click: the mouse bar stops following and lists every colour
+    /// format of the pixel it was over.
+    all_formats: Option<Point>,
+    /// A short note in the mouse bar: "copied", "next version".
+    note: Option<SharedString>,
+    focus: FocusHandle,
+    on_outcome: OnOutcome,
+}
+
+impl Overlay {
+    pub fn new(
+        frame: Arc<Frame>,
+        on_outcome: impl Fn(Outcome, &mut App) + 'static,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let image = Arc::new(render_image(&frame.image));
+        let selection = Selection::new(frame.size());
+        Self {
+            frame,
+            image,
+            selection,
+            pointer: None,
+            editing: None,
+            all_formats: None,
+            note: None,
+            focus: cx.focus_handle(),
+            on_outcome: Rc::new(on_outcome),
+        }
+    }
+
+    pub fn focus_handle(&self) -> FocusHandle {
+        self.focus.clone()
+    }
+
+    fn scale(&self) -> f32 {
+        self.frame.scale.max(0.1)
+    }
+
+    fn to_image(&self, p: gpui::Point<Pixels>) -> Point {
+        let s = self.scale();
+        Point::new((f32::from(p.x) * s).round() as i32, (f32::from(p.y) * s).round() as i32)
+    }
+
+    fn pt(&self, v: i32) -> Pixels {
+        px(v as f32 / self.scale())
+    }
+
+    /// How near an edge, in image pixels, still grabs it.
+    fn tolerance(&self) -> i32 {
+        (6.0 * self.scale()).round() as i32
+    }
+
+    fn finish(&mut self, outcome: Outcome, cx: &mut Context<Self>) {
+        let on_outcome = self.on_outcome.clone();
+        cx.defer(move |cx| on_outcome(outcome, cx));
+    }
+
+    fn selected_image(&self) -> Option<RgbaImage> {
+        let r = self.selection.rect();
+        (!r.is_empty()).then(|| self.frame.crop(r))
+    }
+
+    fn copy(&mut self, cx: &mut Context<Self>) {
+        if let Some(image) = self.selected_image() {
+            self.finish(Outcome::Copy(image), cx);
+        }
+    }
+
+    fn save(&mut self, cx: &mut Context<Self>) {
+        if let Some(image) = self.selected_image() {
+            self.finish(Outcome::Save(image), cx);
+        }
+    }
+
+    fn tool(&mut self, tool: Tool, cx: &mut Context<Self>) {
+        match tool {
+            Tool::Close => self.finish(Outcome::Cancel, cx),
+            Tool::Copy => self.copy(cx),
+            Tool::Save => self.save(cx),
+            _ => self.note = Some("下一版本提供".into()),
+        }
+        cx.notify();
+    }
+
+    fn color_at_pointer(&self) -> Option<Rgb> {
+        let p = self.frame.pixel(self.all_formats.or(self.pointer)?)?;
+        Some(Rgb::new(p[0], p[1], p[2]))
+    }
+
+    fn copy_text(&mut self, text: String, cx: &mut Context<Self>) {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+        self.note = Some("已复制".into());
+        cx.notify();
+    }
+
+    fn commit_edit(&mut self) {
+        if let Some((field, text)) = self.editing.take()
+            && let Ok(v) = expr::eval_pixels(&text)
+        {
+            self.selection.set_field(field, v);
+        }
+    }
+
+    // Pointer.
+
+    fn mouse_down(&mut self, e: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.commit_edit();
+        self.note = None;
+        self.all_formats = None;
+        if e.click_count >= 2 && !self.selection.is_detecting() {
+            let p = self.to_image(e.position);
+            if self.selection.rect().contains(p) {
+                self.copy(cx);
+                return;
+            }
+        }
+        self.selection.pointer_down(self.to_image(e.position), self.tolerance());
+        cx.notify();
+    }
+
+    fn mouse_move(&mut self, e: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let p = self.to_image(e.position);
+        self.pointer = Some(p);
+        if e.pressed_button == Some(MouseButton::Left) {
+            self.selection.pointer_move(p);
+        }
+        cx.notify();
+    }
+
+    fn mouse_up(&mut self, e: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let p = self.to_image(e.position);
+        let window = self.frame.window_at(p).map(|w| w.rect);
+        if self.selection.pointer_up(p, window) == Release::SelectedWindow {
+            self.all_formats = None;
+        }
+        cx.notify();
+    }
+
+    fn right_down(&mut self, _: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.all_formats = match self.all_formats {
+            Some(_) => None,
+            None => self.pointer,
+        };
+        cx.notify();
+    }
+
+    // Keys.
+
+    fn key_down(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let k = &e.keystroke;
+        let m = k.modifiers;
+        if self.editing.is_some() {
+            self.edit_key(k.key.as_str(), k.key_char.as_deref(), m);
+            cx.notify();
+            return;
+        }
+        let step = step(m);
+        match (k.key.as_str(), m.platform) {
+            ("escape", _) => self.finish(Outcome::Cancel, cx),
+            ("c", true) | ("enter", false) => self.copy(cx),
+            ("s", true) => self.save(cx),
+            ("a", true) => self.selection.select_all(),
+            ("s", false) => self.selection.reset(),
+            ("k", false) => {
+                if let Some(c) = self.color_at_pointer() {
+                    self.copy_text(Format::Hex.css(c), cx);
+                }
+            }
+            ("up", false) => self.nudge(Direction::Up, step),
+            ("down", false) => self.nudge(Direction::Down, step),
+            ("left", false) => self.nudge(Direction::Left, step),
+            ("right", false) => self.nudge(Direction::Right, step),
+            _ => return,
+        }
+        cx.notify();
+    }
+
+    fn nudge(&mut self, direction: Direction, step: i32) {
+        let held = self.pointer.and_then(|p| {
+            let saved = self.selection.is_detecting();
+            // Arrow keys act on the selection even right after opening.
+            if saved {
+                return None;
+            }
+            self.selection.handle_at(p, self.tolerance())
+        });
+        self.selection.nudge(direction, step, held);
+    }
+
+    fn edit_key(&mut self, key: &str, typed: Option<&str>, m: gpui::Modifiers) {
+        let Some((field, text)) = self.editing.as_mut() else { return };
+        let field = *field;
+        match key {
+            "escape" => self.editing = None,
+            "enter" => self.commit_edit(),
+            "tab" => {
+                self.commit_edit();
+                let i = Field::ALL.iter().position(|f| *f == field).unwrap_or(0);
+                let next = Field::ALL[(i + if m.shift { 5 } else { 1 }) % 6];
+                self.start_edit(next);
+            }
+            "backspace" => {
+                text.pop();
+            }
+            "up" | "down" => {
+                let now = expr::eval_pixels(text).unwrap_or(field.value(self.selection.rect()));
+                let delta = if key == "up" { step(m) } else { -step(m) };
+                self.selection.set_field(field, now + delta);
+                *text = field.value(self.selection.rect()).to_string();
+            }
+            _ => {
+                if let Some(t) =
+                    typed.filter(|t| t.chars().all(|c| "0123456789+-*/.() ".contains(c)))
+                {
+                    text.push_str(t);
+                }
+            }
+        }
+    }
+
+    fn start_edit(&mut self, field: Field) {
+        self.editing = Some((field, field.value(self.selection.rect()).to_string()));
+    }
+}
+
+/// eSearch's arrow steps: 1, ⌃ 5, ⇧ 10.
+fn step(m: gpui::Modifiers) -> i32 {
+    if m.shift {
+        10
+    } else if m.control {
+        5
+    } else {
+        1
+    }
+}
+
+fn render_image(rgba: &RgbaImage) -> RenderImage {
+    // GPUI draws BGRA.
+    let mut bgra = rgba.clone();
+    for p in bgra.pixels_mut() {
+        p.0.swap(0, 2);
+    }
+    RenderImage::new(vec![image::Frame::new(bgra)])
+}
+
+fn cursor_for(handle: Option<Handle>, dragging: bool) -> CursorStyle {
+    match handle {
+        Some(Handle::Move) if dragging => CursorStyle::ClosedHand,
+        Some(Handle::Move) => CursorStyle::OpenHand,
+        Some(Handle::North | Handle::South) => CursorStyle::ResizeUpDown,
+        Some(Handle::East | Handle::West) => CursorStyle::ResizeLeftRight,
+        Some(Handle::NorthWest | Handle::SouthEast) => CursorStyle::ResizeUpLeftDownRight,
+        Some(Handle::NorthEast | Handle::SouthWest) => CursorStyle::ResizeUpRightDownLeft,
+        None => CursorStyle::Crosshair,
+    }
+}
+
+impl Focusable for Overlay {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+struct Tip(SharedString, Palette);
+
+impl Render for Tip {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px_2()
+            .py_1()
+            .rounded(px(theme::CONTROL_RADIUS))
+            .bg(self.1.surface)
+            .border_1()
+            .border_color(self.1.separator)
+            .text_xs()
+            .text_color(self.1.text)
+            .child(self.0.clone())
+    }
+}
+
+impl Render for Overlay {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let dark =
+            matches!(window.appearance(), WindowAppearance::Dark | WindowAppearance::VibrantDark);
+        let pal = Palette::new(dark);
+        let view = window.viewport_size();
+        let (vw, vh) = (f32::from(view.width), f32::from(view.height));
+
+        // What is outlined: the hovered window while detecting, else the selection.
+        let hovered = self
+            .selection
+            .is_detecting()
+            .then(|| self.pointer.and_then(|p| self.frame.window_at(p)).map(|w| w.rect))
+            .flatten()
+            .map(|r| r.clamped(self.frame.size()));
+        let shown = hovered.unwrap_or(self.selection.rect());
+        let held = self.pointer.and_then(|p| self.selection.handle_at(p, self.tolerance()));
+        let cursor = cursor_for(held, self.selection.is_dragging());
+
+        let mut root = div()
+            .id("overlay")
+            .track_focus(&self.focus)
+            .size_full()
+            .relative()
+            .overflow_hidden()
+            .bg(gpui::black())
+            .cursor(cursor)
+            .font_family(".SystemUIFont")
+            .on_key_down(cx.listener(Self::key_down))
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::right_down))
+            .on_mouse_move(cx.listener(Self::mouse_move))
+            .on_mouse_up(MouseButton::Left, cx.listener(Self::mouse_up))
+            .child(img(ImageSource::Render(self.image.clone())).absolute().size_full());
+
+        // Dim what is not selected.
+        if shown != Rect::of_size(self.frame.size()) {
+            root = root.children(self.mask(shown, pal));
+        }
+        root = root.child(self.outline(shown, hovered.is_some(), pal));
+        if !self.selection.is_detecting() || hovered.is_none() {
+            root = root.child(self.size_bar(shown, vw, pal, cx));
+            if !self.selection.is_dragging() {
+                root = root.child(self.tool_bar(shown, vw, vh, pal, cx));
+            }
+        }
+        if let Some(p) = self.all_formats.or(self.pointer) {
+            root = root.child(self.mouse_bar(p, vw, vh, pal, cx));
+        }
+        root
+    }
+}
+
+impl Overlay {
+    fn rect_div(&self, r: Rect) -> Div {
+        div()
+            .absolute()
+            .left(self.pt(r.x))
+            .top(self.pt(r.y))
+            .w(self.pt(r.width))
+            .h(self.pt(r.height))
+    }
+
+    fn mask(&self, r: Rect, pal: Palette) -> Vec<Div> {
+        let s = self.frame.size();
+        [
+            Rect::new(0, 0, s.width, r.y),
+            Rect::new(0, r.bottom(), s.width, s.height - r.bottom()),
+            Rect::new(0, r.y, r.x, r.height),
+            Rect::new(r.right(), r.y, s.width - r.right(), r.height),
+        ]
+        .into_iter()
+        .filter(|m| !m.is_empty())
+        .map(|m| self.rect_div(m).bg(pal.mask))
+        .collect()
+    }
+
+    fn outline(&self, r: Rect, window: bool, pal: Palette) -> Div {
+        let mut d = self.rect_div(r).border_color(pal.accent);
+        d = if window { d.border_2() } else { d.border_1() };
+        if !window && !self.selection.is_detecting() {
+            let half = theme::HANDLE / 2.0;
+            for h in Handle::RESIZE {
+                let a = h.anchor(r);
+                d = d.child(
+                    div()
+                        .absolute()
+                        .left(self.pt(a.x - r.x) - px(half + 1.0))
+                        .top(self.pt(a.y - r.y) - px(half + 1.0))
+                        .size(px(theme::HANDLE))
+                        .rounded(px(2.0))
+                        .bg(gpui::white())
+                        .border_1()
+                        .border_color(pal.accent),
+                );
+            }
+        }
+        d
+    }
+
+    fn size_bar(&self, r: Rect, vw: f32, pal: Palette, cx: &mut Context<Self>) -> Div {
+        let width = 236.0;
+        let top = f32::from(self.pt(r.y)) - theme::GAP - theme::BAR;
+        // Inside the selection's top when there is no room above.
+        let top = if top < 4.0 { f32::from(self.pt(r.y)) + theme::GAP } else { top };
+        let centre = f32::from(self.pt(r.x)) + f32::from(self.pt(r.width)) / 2.0;
+        let left = (centre - width / 2.0).clamp(4.0, (vw - width - 4.0).max(4.0));
+
+        let field = |f: Field, cx: &mut Context<Self>| {
+            let editing = self.editing.as_ref().filter(|(e, _)| *e == f);
+            let text: SharedString = match editing {
+                Some((_, t)) => format!("{t}▏").into(),
+                None => f.value(r).to_string().into(),
+            };
+            div()
+                .id(SharedString::from(format!("{f:?}")))
+                .px_1()
+                .rounded(px(4.0))
+                .when(editing.is_some(), |d| d.bg(pal.hover).text_color(pal.text))
+                .hover(|d| d.bg(pal.hover))
+                .cursor(CursorStyle::IBeam)
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _: &MouseDownEvent, _, cx| {
+                        cx.stop_propagation();
+                        this.commit_edit();
+                        this.start_edit(f);
+                        cx.notify();
+                    }),
+                )
+                .child(text)
+        };
+        let sep = |s: &'static str| div().text_color(pal.subtle).child(s);
+        div()
+            .absolute()
+            .left(px(left))
+            .top(px(top))
+            .w(px(width))
+            .h(px(theme::BAR))
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap_0p5()
+            .rounded(px(theme::RADIUS))
+            .bg(pal.surface)
+            .border_1()
+            .border_color(pal.separator)
+            .shadow_md()
+            .text_xs()
+            .text_color(pal.text)
+            .child(field(Field::Left, cx))
+            .child(sep(","))
+            .child(field(Field::Top, cx))
+            .child(sep("  "))
+            .child(field(Field::Right, cx))
+            .child(sep(","))
+            .child(field(Field::Bottom, cx))
+            .child(sep("  "))
+            .child(field(Field::Width, cx))
+            .child(sep("×"))
+            .child(field(Field::Height, cx))
+    }
+
+    fn tool_bar(
+        &self,
+        r: Rect,
+        vw: f32,
+        vh: f32,
+        pal: Palette,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let pad = 4.0;
+        let height = Tool::ALL.len() as f32 * theme::TOOL + pad * 2.0;
+        let width = theme::TOOL + pad * 2.0;
+        let (x0, x1) = (f32::from(self.pt(r.x)), f32::from(self.pt(r.right())));
+        let left = if x1 + theme::GAP + width <= vw {
+            x1 + theme::GAP
+        } else if x0 - theme::GAP - width >= 0.0 {
+            x0 - theme::GAP - width
+        } else {
+            x1 - theme::GAP - width
+        };
+        // Bottom aligned with the selection, as eSearch places it.
+        let top =
+            (f32::from(self.pt(r.bottom())) - height).clamp(4.0, (vh - height - 4.0).max(4.0));
+
+        let buttons = Tool::ALL.into_iter().map(|tool| {
+            let ready = tool.ready();
+            let label: SharedString = if ready {
+                tool.label().into()
+            } else {
+                format!("{}（下一版本）", tool.label()).into()
+            };
+            div()
+                .id(tool.icon())
+                .size(px(theme::TOOL))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(theme::CONTROL_RADIUS))
+                .when(ready, |d| d.hover(|d| d.bg(pal.hover)).cursor(CursorStyle::PointingHand))
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(cx.listener(move |this, _, _, cx| this.tool(tool, cx)))
+                .tooltip(move |_, cx| -> AnyView { cx.new(|_| Tip(label.clone(), pal)).into() })
+                .child(svg().path(tool.icon()).size(px(18.0)).text_color(if ready {
+                    pal.text
+                } else {
+                    pal.subtle.opacity(0.45)
+                }))
+        });
+        div()
+            .id("tools")
+            .absolute()
+            .left(px(left))
+            .top(px(top))
+            .p(px(pad))
+            .flex()
+            .flex_col()
+            .rounded(px(theme::RADIUS))
+            .bg(pal.surface)
+            .border_1()
+            .border_color(pal.separator)
+            .shadow_md()
+            .occlude()
+            .children(buttons)
+    }
+
+    fn mouse_bar(
+        &self,
+        p: Point,
+        vw: f32,
+        vh: f32,
+        pal: Palette,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let n = theme::LOUPE_CELLS;
+        let cell = theme::LOUPE_CELL;
+        let side = n as f32 * cell;
+        let color = self.color_at_pointer();
+        let sel = self.selection.rect();
+        let whole = self.selection.is_whole();
+
+        let mut loupe = div().relative().size(px(side)).overflow_hidden().bg(gpui::black());
+        for j in 0..n {
+            for i in 0..n {
+                let q = Point::new(p.x - n / 2 + i, p.y - n / 2 + j);
+                let Some(px_) = self.frame.pixel(q) else { continue };
+                let mut c =
+                    theme::hex((px_[0] as u32) << 16 | (px_[1] as u32) << 8 | px_[2] as u32, 1.0);
+                if !whole && !sel.contains(q) {
+                    c.l *= 0.47;
+                }
+                loupe = loupe.child(
+                    div()
+                        .absolute()
+                        .left(px(i as f32 * cell))
+                        .top(px(j as f32 * cell))
+                        .size(px(cell))
+                        .bg(c),
+                );
+            }
+        }
+        let mid = (n / 2) as f32 * cell;
+        loupe = loupe.child(
+            div()
+                .absolute()
+                .left(px(mid - 1.0))
+                .top(px(mid - 1.0))
+                .size(px(cell + 2.0))
+                .border_1()
+                .border_color(gpui::white()),
+        );
+
+        let swatch = |c: Option<Rgb>| -> Hsla {
+            c.map_or(pal.hover, |c| {
+                theme::hex((c.r as u32) << 16 | (c.g as u32) << 8 | c.b as u32, 1.0)
+            })
+        };
+        let mut info = div()
+            .flex()
+            .flex_col()
+            .gap_0p5()
+            .p_1p5()
+            .text_xs()
+            .text_color(pal.text)
+            .child(div().text_color(pal.subtle).child(format!("{}, {}", p.x, p.y)))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1p5()
+                    .child(
+                        div()
+                            .size(px(12.0))
+                            .rounded(px(3.0))
+                            .bg(swatch(color))
+                            .border_1()
+                            .border_color(pal.separator),
+                    )
+                    .child(color.map_or("/".to_string(), |c| Format::Hex.short(c))),
+            );
+        if self.all_formats.is_some()
+            && let Some(c) = color
+        {
+            for f in Format::ALL {
+                let text = f.css(c);
+                info = info.child(
+                    div()
+                        .id(f.label())
+                        .px_1()
+                        .rounded(px(4.0))
+                        .hover(|d| d.bg(pal.hover))
+                        .cursor(CursorStyle::PointingHand)
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.copy_text(text.clone(), cx)),
+                        )
+                        .child(f.css(c)),
+                );
+            }
+        } else if let Some(note) = &self.note {
+            info = info.child(div().text_color(pal.accent).child(note.clone()));
+        }
+
+        // Beside the pointer, flipped near the edges.
+        let listing = self.all_formats.is_some();
+        let width = if listing { side.max(220.0) } else { side };
+        let height = side + if listing { 280.0 } else { 52.0 };
+        let (x, y) = (f32::from(self.pt(p.x)), f32::from(self.pt(p.y)));
+        let left = if x + 20.0 + width <= vw { x + 20.0 } else { x - 20.0 - width };
+        let top = if y + 20.0 + height <= vh { y + 20.0 } else { (y - 20.0 - height).max(4.0) };
+        div()
+            .id("mouse-bar")
+            .absolute()
+            .left(px(left))
+            .top(px(top))
+            .w(px(width))
+            .flex()
+            .flex_col()
+            .rounded(px(theme::RADIUS))
+            .overflow_hidden()
+            .bg(pal.surface)
+            .border_1()
+            .border_color(pal.separator)
+            .shadow_md()
+            .when(listing, |d| d.occlude())
+            .child(loupe)
+            .child(info)
+    }
+}

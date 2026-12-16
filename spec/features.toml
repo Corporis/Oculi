@@ -1,0 +1,78 @@
+# Capture (milestone 1). Source: eSearch v15.8.0 @ 1d3490cd, read for behaviour
+# only (docs/use/clip.md, src/main/defaultSetting.ts, src/renderer/clip/clip_window.ts).
+# status: done | partial | todo | deferred
+
+[[feature]]
+id = "CAP-SEL-001"
+title = "Opens with the whole screen selected; drag draws, handles resize, inside moves"
+status = "done"
+evidence = "oculi-core selection::tests"
+
+[[feature]]
+id = "CAP-SEL-002"
+title = "Arrow keys move the hovered edge or the selection (⌃×5, ⇧×10); S resets; ⌘A whole screen"
+status = "done"
+evidence = "oculi-core selection::tests::arrows_*, select_all_and_reset_*"
+
+[[feature]]
+id = "CAP-WINSNAP-001"
+title = "While nothing is drawn, hovering a window outlines it and a click selects it"
+status = "done"
+evidence = "selection::tests::a_click_on_a_window_selects_it; oculi-capture window_at"
+
+[[feature]]
+id = "CAP-SIZEBAR-001"
+title = "Size bar x0,y0 x1,y1 w×h above the selection; each number editable with + - * / ( )"
+status = "done"
+evidence = "expr::tests, selection::tests::size_bar_fields_set_corners_and_size"
+
+[[feature]]
+id = "CAP-MOUSEBAR-001"
+title = "Mouse bar: 15×15 loupe (outside the selection dimmed), coordinates, HEX; right click lists all formats, click copies; K copies HEX"
+status = "done"
+evidence = "color::tests (CSS Color 4 reference values)"
+
+[[feature]]
+id = "CAP-TOOLBAR-001"
+title = "Vertical tool bar in eSearch order; close, copy, save work; the rest disabled with a 'next version' tip"
+status = "partial"
+note = "OCR, search, QR, open-with, pin, live pin, record, long capture, translate: later milestones"
+
+[[feature]]
+id = "CAP-COPY-001"
+title = "⌘C, Enter or double click copies the selection as PNG and closes"
+status = "done"
+note = "In eSearch Enter runs OCR; until OCR lands, Enter copies."
+
+[[feature]]
+id = "CAP-SAVE-001"
+title = "⌘S saves a PNG named Oculi-YYYY-MM-DD-HH-mm-ss-S, Pictures by default"
+status = "done"
+evidence = "naming::tests"
+
+[[feature]]
+id = "CAP-MULTI-001"
+title = "One overlay per display, each on its own frozen image at its own scale"
+status = "done"
+evidence = "oculi-capture tests::global_points_become_frame_pixels, mixed_dpi_*"
+
+[[feature]]
+id = "CAP-PERM-001"
+title = "Without Screen Recording permission, ask and open System Settings instead of capturing wallpaper"
+status = "done"
+
+[[feature]]
+id = "CAP-HOTKEY-001"
+title = "⌥C from anywhere; the menu bar item does the same"
+status = "done"
+
+[[feature]]
+id = "CLI-001"
+title = "oculi --save --clipboard | --path <dir> [--delay ms]"
+status = "done"
+
+[[feature]]
+id = "CAP-EDIT-001"
+title = "Annotation (edit bar, sub edit bar, property bar)"
+status = "deferred"
+note = "Milestone 2"
