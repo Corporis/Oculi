@@ -17,8 +17,8 @@
   double click, ⌃ wheel); check against a copy of the docs.
 - **No F keys.** macOS uses F3 for Mission Control, so pins use ⌘P (in the
   capture), ⌥V (clipboard) and ⌥H (hide all) instead of Snipaste's F3 and ⇧F3.
-- **Signing.** `bundle.sh` signs with the local "Oculi Local Signing"
-  certificate, so Screen Recording survives rebuilds. Without it the signature
-  is ad hoc and macOS asks again after each build. A release needs a Developer ID.
+- **Signing.** `bundle.sh` signs with a local certificate ("Oculi Local Signing",
+  else Apple Development), so Screen Recording survives rebuilds. Without one the
+  signature is ad hoc and macOS asks again after each build. A release needs a Developer ID.
 - **Polyline.** The line tool draws straight lines; corners (`add_corner`) are
   in the model but not bound to a gesture yet.

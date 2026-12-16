@@ -40,7 +40,8 @@ const CHARACTERS: &str = "ppocrv6_dict.txt";
 
 pub const MODEL: Model = Model {
     id: "pp-ocrv6-small",
-    label: "高精度文字识别",
+    label: "PP-OCRv6",
+    note: "比系统自带的识别更准，中文和日文尤其明显。不下载也能识别，用的是系统自带的。",
     files: &[
         file!(
             "pp-ocrv6_small_det.onnx",

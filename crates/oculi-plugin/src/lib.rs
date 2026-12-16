@@ -36,6 +36,8 @@ pub struct Model {
     /// Also the folder it is kept in, so `[a-z0-9.-]` only.
     pub id: &'static str,
     pub label: &'static str,
+    /// Why to download it, for the person.
+    pub note: &'static str,
     pub files: &'static [ModelFile],
 }
 
@@ -117,6 +119,7 @@ mod tests {
     const MODEL: Model = Model {
         id: "m",
         label: "M",
+        note: "",
         files: &[
             ModelFile { name: "a", bytes: 2, sha256: "", urls: &[] },
             ModelFile { name: "b", bytes: 3, sha256: "", urls: &[] },

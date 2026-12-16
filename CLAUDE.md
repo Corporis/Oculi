@@ -11,7 +11,8 @@ Corporis design language (`cordis-ui` tokens).
 - `crates/oculi-capture` — freeze displays and list windows (xcap). No gpui.
 - `crates/oculi-plugin` — the contract with plugins: data only, no gpui.
 - `crates/oculi-models` — download, check and delete models. No gpui.
-- `crates/oculi-ui` — the GPUI overlay.
+- `crates/oculi-ui` — the GPUI overlay, pins and Settings. Settings follows Nervi's
+  (`crates/nervi-macos-surface/src/settings`): same sizes, colours and controls.
 - `plugins/*` — built-in plugins. No gpui; Oculi draws what they return.
 - `app/` — menu bar, ⌥C, single instance, CLI. `unsafe` only in `app/src/platform/`.
 - `spec/` — feature IDs, parity, shortcuts, unresolved questions.
@@ -21,6 +22,6 @@ Corporis design language (`cordis-ui` tokens).
 - GPUI stays on zed tag v1.32.0, the same as Cordis.
 - Recognition and other work on the pixels is a plugin. `app/src/builtins.rs` is the
   only file that names one. Each run is a child process (`app/src/worker.rs`).
-- Models are never bundled and never fetched unasked; each file has a SHA-256.
+- Models are never bundled and never fetched unasked; only Settings offers them; each file has a SHA-256.
 - No empty crates; a crate appears when it has work.
 - Commit to `dev`; ask before pushing or creating the GitHub repo.

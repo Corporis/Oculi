@@ -220,6 +220,6 @@ note = "macOS only; Windows.Media.Ocr later."
 
 [[feature]]
 id = "OCR-MODEL-001"
-title = "PP-OCRv6 small on request: size shown first, progress, cancel, SHA-256, delete; used at once when it arrives"
+title = "PP-OCRv6 small on request: size shown first, progress, cancel, SHA-256, delete; in Settings only, and used from the next reading on"
 status = "done"
-evidence = "oculi-models tests, overlay::tests::a_model_that_arrives_*"
+evidence = "oculi-models tests, settings::tests::a_model_is_downloaded_cancelled_and_deleted_here, a_failed_download_can_be_tried_again"

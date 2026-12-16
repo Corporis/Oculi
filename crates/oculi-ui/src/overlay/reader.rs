@@ -2,13 +2,11 @@
 //! picture, and the strip under the selection that goes with it.
 
 use gpui::Task;
-use oculi_plugin::{Model, Output};
+use oculi_plugin::Output;
 
 use super::*;
 use crate::{host::ModelState, reading::Reading};
 
-/// How often a download's progress is redrawn.
-pub(super) const DOWNLOAD_REDRAW: Duration = Duration::from_millis(200);
 pub(super) const STRIP: f32 = theme::BAR;
 
 pub(super) enum State {
@@ -26,8 +24,6 @@ pub(super) struct Reader {
     pub state: State,
     /// The run in progress; dropping it stops it.
     pub run: Option<Task<()>>,
-    /// Redraws while the model is arriving.
-    watch: Option<Task<()>>,
 }
 
 impl Reader {
@@ -83,10 +79,7 @@ impl Overlay {
             });
         });
         let of = self.selection.rect();
-        self.reader =
-            Some(Reader { action, of, state: State::Working, run: Some(run), watch: None });
-        // One may be going since an earlier capture.
-        self.watch_download(cx);
+        self.reader = Some(Reader { action, of, state: State::Working, run: Some(run) });
         cx.notify();
     }
 
@@ -122,46 +115,6 @@ impl Overlay {
     fn finish_with(&mut self, text: String, cx: &mut Context<Self>) {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
         self.finish(Outcome::Cancel, cx);
-    }
-}
-
-// Models.
-impl Overlay {
-    pub(super) fn download(&mut self, model: &'static Model, cx: &mut Context<Self>) {
-        self.host.clone().download(model, cx);
-        self.watch_download(cx);
-        cx.notify();
-    }
-
-    /// Redraw while the action's model is arriving; once it is there, run
-    /// the action again with it, unless text is already being picked.
-    fn watch_download(&mut self, cx: &mut Context<Self>) {
-        let Some(reader) = self.reader.as_mut() else { return };
-        let action = reader.action;
-        let Some(model) = action.action.model else { return };
-        if !matches!(self.host.model(model), ModelState::Downloading(_)) {
-            return;
-        }
-        reader.watch = Some(cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor().timer(DOWNLOAD_REDRAW).await;
-                let going = this.update(cx, |this, cx| {
-                    cx.notify();
-                    let state = this.host.model(model);
-                    let picking = this
-                        .reader
-                        .as_ref()
-                        .is_some_and(|r| r.picked().is_some() || this.is_picking());
-                    if state == ModelState::Installed && !picking {
-                        this.run(action, cx);
-                    }
-                    matches!(state, ModelState::Downloading(_))
-                });
-                if !going.unwrap_or(false) {
-                    return;
-                }
-            }
-        }));
     }
 }
 
@@ -241,16 +194,15 @@ impl Overlay {
             .collect()
     }
 
-    /// How the run is going, the way to take the text, and the model that
-    /// would read better.
+    /// How the run is going, and the way to take the text.
     pub(super) fn strip(
         &self,
         reader: &Reader,
         pal: Palette,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let model = reader.action.action.model.map(|m| (m, self.host.model(m)));
-        let installed = matches!(model, Some((_, ModelState::Installed)));
+        let model = reader.action.action.model.map(|m| self.host.model(m));
+        let installed = model == Some(ModelState::Installed);
         let said: SharedString = match (&self.note, &reader.state) {
             (Some(note), _) => note.clone(),
             (None, State::Working) if self.host.preparing() && !installed => {
@@ -283,43 +235,6 @@ impl Overlay {
             .children(take.map(|word| {
                 link("take", word, pal).on_click(cx.listener(|this, _, _, cx| this.take_text(cx)))
             }))
-            .children(model.map(|(model, state)| self.model_part(model, state, pal, cx)))
-    }
-
-    fn model_part(
-        &self,
-        model: &'static Model,
-        state: ModelState,
-        pal: Palette,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let size = megabytes(model.bytes());
-        let (said, button, word): (SharedString, _, _) = match state {
-            ModelState::Absent => (model.label.into(), "download", format!("下载 {size} MB")),
-            ModelState::Downloading(got) => {
-                let got = megabytes(got);
-                (format!("下载中 {got} / {size} MB").into(), "cancel", "取消".into())
-            }
-            ModelState::Failed(why) => (why.into(), "download", "重试".into()),
-            ModelState::Installed => (model.label.into(), "delete", "删除模型".into()),
-        };
-        let button = link(button, word, pal).on_click(cx.listener(move |this, _, _, cx| {
-            match button {
-                "download" => this.download(model, cx),
-                "cancel" => this.host.cancel(model),
-                _ => this.host.delete(model),
-            }
-            cx.notify();
-        }));
-        div()
-            .flex()
-            .items_center()
-            .gap_1()
-            .pl_2()
-            .border_l_1()
-            .border_color(pal.separator)
-            .child(div().text_color(pal.subtle).child(said))
-            .child(button)
     }
 }
 
@@ -334,8 +249,4 @@ fn link(id: &'static str, word: impl Into<SharedString>, pal: Palette) -> Statef
         .hover(|d| d.bg(pal.hover))
         .cursor(CursorStyle::PointingHand)
         .child(word.into())
-}
-
-fn megabytes(bytes: u64) -> u64 {
-    (bytes + 500_000) / 1_000_000
 }

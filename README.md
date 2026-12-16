@@ -62,7 +62,7 @@ picture itself, as in a document. Everything runs on your Mac.
 | ⌘C | Copy the picked text; with none picked, the image |
 | Esc | Leave the text, then the capture |
 
-macOS's own recogniser reads by default. The strip under the selection offers a
+macOS's own recogniser reads by default. Settings, in the menu bar menu, offers a
 more accurate one, PP-OCRv6: a 31 MB download, made only when you click it, and
 removed from the same place. `spec/ocr.md` has the measurements. The first time
 Oculi starts, macOS prepares its recogniser in the background for up to a minute.
@@ -129,9 +129,10 @@ On first launch, macOS asks for **Screen Recording** permission. Without it, a
 capture would show only the wallpaper, so Oculi opens System Settings instead.
 Quit and reopen Oculi after you allow it.
 
-`bundle.sh` signs with a code-signing certificate named `Oculi Local Signing`
-when your keychain has one, so the permission survives rebuilds. Without it the
-signature is ad hoc, and macOS asks again after every build. To make one, open
+`bundle.sh` signs with a code-signing certificate from your keychain, so the
+permission survives rebuilds: one named `Oculi Local Signing`, else an Apple
+Development one. With neither the signature is ad hoc, and after every build
+macOS treats Oculi as a new app and refuses it the screen. To make one, open
 Keychain Access › Certificate Assistant › Create a Certificate, with type Code
 Signing.
 

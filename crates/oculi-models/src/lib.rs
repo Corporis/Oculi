@@ -199,7 +199,7 @@ mod tests {
 
     fn model(urls: Vec<&'static str>) -> Model {
         let file = ModelFile { name: "a", bytes: 5, sha256: HELLO, urls: urls.leak() };
-        Model { id: "m", label: "M", files: vec![file].leak() }
+        Model { id: "m", label: "M", note: "", files: vec![file].leak() }
     }
 
     fn empty(models: &Models) -> bool {

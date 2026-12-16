@@ -1,54 +1,12 @@
 //! Plugins in the capture, driven by the keyboard, with a stand-in app.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 
-use gpui::{Modifiers, Task, TestAppContext, VisualTestContext, point};
-use oculi_plugin::{Action, Line, Model, Output, Text};
+use gpui::{Modifiers, TestAppContext, VisualTestContext, point};
+use oculi_plugin::{Line, Output, Text};
 
-use super::{
-    reader::{DOWNLOAD_REDRAW, Reader, State},
-    *,
-};
-use crate::host::ModelState;
-
-static MODEL: Model = Model { id: "m", label: "Better", files: &[] };
-static READ: Action = Action { id: "ocr", label: "Read", on_enter: true, model: Some(&MODEL) };
-
-struct Stand {
-    actions: Vec<PluginAction>,
-    runs: Cell<usize>,
-    /// What a run answers; `None` never answers.
-    answer: RefCell<Option<Result<Output, String>>>,
-    model: RefCell<ModelState>,
-}
-
-impl Host for Stand {
-    fn actions(&self) -> Vec<PluginAction> {
-        self.actions.clone()
-    }
-    fn run(&self, _: PluginAction, _: RgbaImage, cx: &mut App) -> Task<Result<Output, String>> {
-        self.runs.set(self.runs.get() + 1);
-        match self.answer.borrow().clone() {
-            Some(answer) => Task::ready(answer),
-            None => cx.spawn(async |_| std::future::pending().await),
-        }
-    }
-    fn preparing(&self) -> bool {
-        false
-    }
-    fn model(&self, _: &'static Model) -> ModelState {
-        self.model.borrow().clone()
-    }
-    fn download(&self, _: &'static Model, _: &mut App) {
-        self.model.replace(ModelState::Downloading(0));
-    }
-    fn cancel(&self, _: &'static Model) {
-        self.model.replace(ModelState::Absent);
-    }
-    fn delete(&self, _: &'static Model) {
-        self.model.replace(ModelState::Absent);
-    }
-}
+use super::{reader::Reader, *};
+use crate::stand::{Stand, app};
 
 /// Rows at (100, 100), (100, 140)…, ten pixels a character.
 fn text(rows: &[&str]) -> Option<Result<Output, String>> {
@@ -63,15 +21,6 @@ fn drag(cx: &mut VisualTestContext, from: (f32, f32), to: (f32, f32)) {
     cx.simulate_mouse_down(at(from), MouseButton::Left, Modifiers::default());
     cx.simulate_mouse_move(at(to), MouseButton::Left, Modifiers::default());
     cx.simulate_mouse_up(at(to), MouseButton::Left, Modifiers::default());
-}
-
-fn app(answer: Option<Result<Output, String>>) -> Rc<Stand> {
-    Rc::new(Stand {
-        actions: vec![PluginAction { plugin: "p", action: &READ }],
-        runs: Cell::new(0),
-        answer: RefCell::new(answer),
-        model: RefCell::new(ModelState::Absent),
-    })
 }
 
 type Outcomes = Rc<RefCell<Vec<&'static str>>>;
@@ -191,26 +140,8 @@ fn markup_ends_the_text(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_model_that_arrives_does_not_take_picked_text_away(cx: &mut TestAppContext) {
-    let host = app(text(&["one"]));
-    let (overlay, _, cx) = open(host.clone(), cx);
-    cx.simulate_keystrokes("enter");
-    cx.simulate_keystrokes("cmd-a");
-    overlay.update(cx, |o, cx| o.download(&MODEL, cx));
-    host.model.replace(ModelState::Installed);
-    cx.executor().advance_clock(DOWNLOAD_REDRAW * 2);
-    cx.run_until_parked();
-    assert_eq!(host.runs.get(), 1);
-}
-
-#[gpui::test]
 fn without_a_plugin_enter_copies_the_image(cx: &mut TestAppContext) {
-    let host = Stand {
-        actions: vec![],
-        runs: Cell::new(0),
-        answer: RefCell::new(None),
-        model: RefCell::new(ModelState::Absent),
-    };
+    let host = Stand { actions: vec![], ..Stand::default() };
     let (_, outcomes, cx) = open(Rc::new(host), cx);
     cx.simulate_keystrokes("enter");
     assert_eq!(*outcomes.borrow(), ["copy"]);
@@ -226,37 +157,6 @@ fn another_selection_ends_the_text(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert!(overlay.read_with(cx, |o, _| o.reader.is_none()));
-}
-
-#[gpui::test]
-fn a_model_that_arrives_is_used_at_once(cx: &mut TestAppContext) {
-    let host = app(text(&["rough"]));
-    let (overlay, _, cx) = open(host.clone(), cx);
-    cx.simulate_keystrokes("enter");
-    overlay.update(cx, |o, cx| o.download(&MODEL, cx));
-    cx.executor().advance_clock(DOWNLOAD_REDRAW * 2);
-    cx.run_until_parked();
-    assert_eq!(host.runs.get(), 1, "not before it is there");
-    host.answer.replace(text(&["exact"]));
-    host.model.replace(ModelState::Installed);
-    cx.executor().advance_clock(DOWNLOAD_REDRAW * 2);
-    cx.run_until_parked();
-    assert_eq!(host.runs.get(), 2);
-    let read = overlay.read_with(cx, |o, _| {
-        o.reader.as_ref().and_then(Reader::reading).map(|r| r.text().joined())
-    });
-    assert_eq!(read.as_deref(), Some("exact"));
-}
-
-#[gpui::test]
-fn a_download_does_not_stop_the_reading(cx: &mut TestAppContext) {
-    let (overlay, _, cx) = open(app(None), cx);
-    cx.simulate_keystrokes("enter");
-    overlay.update(cx, |o, cx| o.download(&MODEL, cx));
-    cx.run_until_parked();
-    assert!(overlay.read_with(cx, |o, _| {
-        o.reader.as_ref().is_some_and(|r| r.run.is_some() && matches!(r.state, State::Working))
-    }));
 }
 
 #[gpui::test]

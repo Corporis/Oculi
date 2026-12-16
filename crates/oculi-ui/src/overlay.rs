@@ -4,7 +4,7 @@
 //! selection, the tool bar beside it, the mouse bar following the pointer.
 //! Look follows the Figma "Oculi—draft" Capture frame.
 
-use std::{rc::Rc, sync::Arc, time::Duration};
+use std::{rc::Rc, sync::Arc};
 
 use gpui::{
     Anchor, Anchored, AnyView, App, AppContext, Context, CursorStyle, Div, FocusHandle, Focusable,

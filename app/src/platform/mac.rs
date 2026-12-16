@@ -44,6 +44,18 @@ pub fn open_capture_settings() {
         .spawn();
 }
 
+/// `AppleAccentColor`, when the person picked one.
+pub fn accent() -> Option<isize> {
+    let (defaults, key) =
+        (NSUserDefaults::standardUserDefaults(), NSString::from_str("AppleAccentColor"));
+    defaults.objectForKey(&key).map(|_| defaults.integerForKey(&key))
+}
+
+/// System Settings › Accessibility › Display › Reduce transparency.
+pub fn reduce_transparency() -> bool {
+    NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency()
+}
+
 /// The pointer in global points, top-left origin (the space displays are
 /// laid out in).
 pub fn pointer() -> Option<(f64, f64)> {
@@ -63,8 +75,10 @@ pub fn pointer() -> Option<(f64, f64)> {
 // Pin windows.
 
 use objc2::{MainThreadMarker, rc::Retained};
-use objc2_app_kit::{NSScreen, NSView, NSWindow, NSWindowAnimationBehavior, NSWindowStyleMask};
-use objc2_foundation::{NSPoint, NSRect, NSSize};
+use objc2_app_kit::{
+    NSScreen, NSView, NSWindow, NSWindowAnimationBehavior, NSWindowStyleMask, NSWorkspace,
+};
+use objc2_foundation::{NSPoint, NSRect, NSSize, NSString, NSUserDefaults};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 fn ns_view(window: &impl HasWindowHandle) -> Option<*mut c_void> {

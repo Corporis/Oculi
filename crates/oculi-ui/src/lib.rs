@@ -3,7 +3,8 @@
 //! One [`Overlay`] covers one display with that display's frozen image. It
 //! owns the selection and every bar around it, and hands what the user
 //! chose — copy, save, close — to the app as an [`Outcome`]. What plugins
-//! add, it asks the app for through [`Host`], and draws.
+//! add, it asks the app for through [`Host`], and draws. [`Settings`] is a
+//! window of its own.
 
 mod annotate;
 mod host;
@@ -11,6 +12,9 @@ mod ops;
 mod overlay;
 mod pin;
 mod reading;
+mod settings;
+#[cfg(test)]
+mod stand;
 mod theme;
 mod toolbar;
 
@@ -21,9 +25,10 @@ pub use host::{Host, ModelState, PluginAction};
 pub use ops::{Ops, WindowOps};
 pub use overlay::{Outcome, Overlay};
 pub use pin::{PinAction, PinEvent, PinView};
+pub use settings::{SETTINGS_MIN_SIZE, SETTINGS_SIZE, Settings, SettingsInfo};
 pub use toolbar::SLOTS;
 
-/// The tool bar's icons, compiled in. Drawn for Oculi; none come from eSearch.
+/// The icons, compiled in. Drawn for Oculi, or Nervi's; none come from eSearch.
 pub struct Assets;
 
 macro_rules! icons {
@@ -40,6 +45,8 @@ const ICONS: &[(&str, &[u8])] = icons!(
     "fill-half",
     "fill-none",
     "fill-solid",
+    "gear",
+    "info",
     "long",
     "ocr",
     "open",

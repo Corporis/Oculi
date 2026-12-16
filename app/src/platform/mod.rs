@@ -19,6 +19,12 @@ mod other {
     }
     pub fn ask_to_capture() {}
     pub fn open_capture_settings() {}
+    pub fn accent() -> Option<isize> {
+        None
+    }
+    pub fn reduce_transparency() -> bool {
+        false
+    }
     pub fn pointer() -> Option<(f64, f64)> {
         None
     }

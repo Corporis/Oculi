@@ -7,6 +7,7 @@ mod instance;
 mod pins;
 mod platform;
 mod plugins;
+mod settings;
 mod worker;
 
 use std::{path::PathBuf, rc::Rc, sync::Arc};
@@ -34,6 +35,12 @@ use tray_icon::{
 const HOTKEY_TITLE: &str = "⌥C";
 const PIN_HOTKEY_TITLE: &str = "⌥V";
 const HIDE_PINS_TITLE: &str = "⌥H";
+/// For Settings; the menu shows the same keys.
+const SHORTCUTS: &[(&str, &str)] = &[
+    ("截屏", HOTKEY_TITLE),
+    ("从剪贴板贴图", PIN_HOTKEY_TITLE),
+    ("隐藏/显示所有贴图", HIDE_PINS_TITLE),
+];
 
 enum Command {
     Capture,
@@ -42,6 +49,7 @@ enum Command {
     ClosePins,
     ReleasePassthrough,
     ToggleExportStyle,
+    Settings,
     PinMenu(String),
     PinFile(PathBuf),
     Quit,
@@ -167,6 +175,10 @@ fn main() {
                         let style = cx.global_mut::<ExportStyle>();
                         style.0 = !style.0;
                     }
+                    Command::Settings => {
+                        let host = cx.global::<PluginHost>().0.clone();
+                        settings::show(host, SHORTCUTS, cx);
+                    }
                     Command::PinMenu(id) => pins::menu_chosen(&id, cx),
                     Command::PinFile(file) => pins::from_file(&file, cx),
                     Command::Quit => cx.quit(),
@@ -190,6 +202,7 @@ fn tray(commands: async_channel::Sender<Command>) -> Result<TrayIcon, Box<dyn st
         &PredefinedMenuItem::separator(),
         &CheckMenuItem::with_id("export-style", "复制和保存时带圆角与阴影", true, false, None),
         &PredefinedMenuItem::separator(),
+        &item("settings", "设置…".into()),
         &item("quit", "退出 Oculi".into()),
     ])?;
     MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event: MenuEvent| {
@@ -200,6 +213,7 @@ fn tray(commands: async_channel::Sender<Command>) -> Result<TrayIcon, Box<dyn st
             "release-passthrough" => Command::ReleasePassthrough,
             "close-pins" => Command::ClosePins,
             "export-style" => Command::ToggleExportStyle,
+            "settings" => Command::Settings,
             "quit" => Command::Quit,
             id if id.starts_with("pin:") => Command::PinMenu(id.to_string()),
             _ => return,
