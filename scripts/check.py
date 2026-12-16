@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """The gate every commit passes: format, lints, tests, crate boundaries.
 
-    python3 scripts/check.py            # everything
-    python3 scripts/check.py --staged   # what the pre-commit hook runs
+prek runs it on a commit and in CI (`.pre-commit-config.yaml`); run it by hand
+with `python3 scripts/check.py`.
 """
+import os
 import subprocess
 import sys
 
@@ -15,6 +16,12 @@ JOBS = [
 
 # Logic crates never pull in a UI toolkit.
 NO_GPUI = ["oculi-core", "oculi-capture", "oculi-render"]
+
+# Git started by an app runs hooks with a bare PATH: find rustup's cargo the
+# way a login shell would.
+os.environ["PATH"] = os.pathsep.join(
+    [os.path.expanduser("~/.cargo/bin"), "/opt/homebrew/opt/rustup/bin", os.environ["PATH"]]
+)
 
 
 def run(name, cmd):

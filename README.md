@@ -119,7 +119,7 @@ Signing.
 
 ```bash
 python3 scripts/check.py               # fmt, clippy -D warnings, tests, crate boundaries
-git config core.hooksPath .githooks    # run it before every commit
+prek install                           # run it before every commit; CI runs it too
 ```
 
 ## Layout

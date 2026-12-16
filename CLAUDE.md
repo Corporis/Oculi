@@ -14,7 +14,7 @@ Corporis design language (`cordis-ui` tokens).
 - `spec/` — feature IDs, parity, shortcuts, unresolved questions.
 
 ## Rules
-- `python3 scripts/check.py` passes before every commit (`git config core.hooksPath .githooks`).
+- `python3 scripts/check.py` passes before every commit (`prek install`, once per clone; CI runs the same hooks).
 - GPUI stays on zed tag v1.32.0, the same as Cordis.
 - No empty crates; a crate appears when it has work.
 - Commit to `dev`; ask before pushing or creating the GitHub repo.
