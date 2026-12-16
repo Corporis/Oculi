@@ -1,5 +1,6 @@
 //! What the operating system does for Oculi that GPUI does not: the
-//! screen-recording permission and where the pointer is. The only place
+//! screen-recording permission, where the pointer is, and a pin window's
+//! frame, click-through, shadow and context menu. The only place
 //! with `unsafe`.
 
 #[cfg(target_os = "macos")]
@@ -17,6 +18,14 @@ mod other {
     pub fn pointer() -> Option<(f64, f64)> {
         None
     }
+    pub fn window_frame(_: &impl raw_window_handle::HasWindowHandle) -> Option<[f32; 4]> {
+        None
+    }
+    pub fn set_window_frame(_: &impl raw_window_handle::HasWindowHandle, _: [f32; 4]) {}
+    pub fn set_passthrough(_: &impl raw_window_handle::HasWindowHandle, _: bool) {}
+    pub fn set_shadow(_: &impl raw_window_handle::HasWindowHandle, _: bool) {}
+    pub fn set_visible(_: &impl raw_window_handle::HasWindowHandle, _: bool) {}
+    pub fn show_menu(_: &impl raw_window_handle::HasWindowHandle, _: &tray_icon::menu::Menu) {}
 }
 #[cfg(not(target_os = "macos"))]
 pub use other::*;

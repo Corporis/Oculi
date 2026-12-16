@@ -445,6 +445,12 @@ pub struct Document {
 }
 
 impl Document {
+    /// A document holding `shapes`, with no history.
+    pub fn from_shapes(shapes: Vec<Shape>) -> Self {
+        let next_id = shapes.iter().map(|s| s.id).max().unwrap_or(0);
+        Self { shapes, next_id, ..Self::default() }
+    }
+
     pub fn shapes(&self) -> &[Shape] {
         &self.shapes
     }

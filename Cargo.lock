@@ -3927,9 +3927,14 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "image",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
  "oculi-capture",
  "oculi-core",
+ "oculi-render",
  "oculi-ui",
+ "raw-window-handle",
  "tracing",
  "tracing-subscriber",
  "tray-icon",
@@ -3970,6 +3975,7 @@ dependencies = [
  "image",
  "oculi-capture",
  "oculi-core",
+ "oculi-render",
 ]
 
 [[package]]

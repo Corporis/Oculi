@@ -18,10 +18,15 @@ fn socket() -> PathBuf {
 
 /// `Some(listener)` when this is the only Oculi; `None` after handing the
 /// request to the one already running.
-pub fn claim(capture: bool) -> std::io::Result<Option<UnixListener>> {
+pub fn claim(request: Option<&Request>) -> std::io::Result<Option<UnixListener>> {
     let path = socket();
     if let Ok(mut other) = UnixStream::connect(&path) {
-        other.write_all(if capture { b"capture" } else { b"hello" })?;
+        let message = match request {
+            Some(Request::Capture) => "capture".to_string(),
+            Some(Request::Pin(file)) => format!("pin:{}", file.display()),
+            None => "hello".to_string(),
+        };
+        other.write_all(message.as_bytes())?;
         return Ok(None);
     }
     // Nobody answered: a stale socket from a crash.
@@ -29,14 +34,22 @@ pub fn claim(capture: bool) -> std::io::Result<Option<UnixListener>> {
     UnixListener::bind(&path).map(Some)
 }
 
-/// Call `capture` for every later launch that asked for one.
-pub fn serve(listener: UnixListener, capture: impl Fn() + Send + 'static) {
+/// What a later launch asks the running Oculi to do.
+pub enum Request {
+    Capture,
+    Pin(PathBuf),
+}
+
+/// Hand every later launch's request to `handle`.
+pub fn serve(listener: UnixListener, handle: impl Fn(Request) + Send + 'static) {
     std::thread::spawn(move || {
         for mut stream in listener.incoming().flatten() {
-            let mut request = String::new();
-            let _ = stream.read_to_string(&mut request);
-            if request == "capture" {
-                capture();
+            let mut message = String::new();
+            let _ = stream.read_to_string(&mut message);
+            if message == "capture" {
+                handle(Request::Capture);
+            } else if let Some(file) = message.strip_prefix("pin:") {
+                handle(Request::Pin(PathBuf::from(file)));
             }
         }
     });

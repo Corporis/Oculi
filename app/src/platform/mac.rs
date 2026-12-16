@@ -59,3 +59,83 @@ pub fn pointer() -> Option<(f64, f64)> {
         Some((p.x, p.y))
     }
 }
+
+// Pin windows.
+
+use objc2::{MainThreadMarker, rc::Retained};
+use objc2_app_kit::{NSScreen, NSView, NSWindow};
+use objc2_foundation::{NSPoint, NSRect, NSSize};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+fn ns_view(window: &impl HasWindowHandle) -> Option<*mut c_void> {
+    match window.window_handle().ok()?.as_raw() {
+        RawWindowHandle::AppKit(h) => Some(h.ns_view.as_ptr()),
+        _ => None,
+    }
+}
+
+fn ns_window(window: &impl HasWindowHandle) -> Option<Retained<NSWindow>> {
+    let view = ns_view(window)?;
+    // SAFETY: GPUI hands out its live content view; it outlives this call.
+    let view: &NSView = unsafe { &*(view as *const NSView) };
+    view.window()
+}
+
+/// The primary display's height: Cocoa counts y up from its bottom.
+fn primary_height() -> Option<f64> {
+    let mtm = MainThreadMarker::new()?;
+    let screens = NSScreen::screens(mtm);
+    Some(screens.firstObject()?.frame().size.height)
+}
+
+/// Left, top, width, height in global points, top-left origin.
+pub fn window_frame(window: &impl HasWindowHandle) -> Option<[f32; 4]> {
+    let w = ns_window(window)?;
+    let f = w.frame();
+    let top = primary_height()? - (f.origin.y + f.size.height);
+    Some([f.origin.x as f32, top as f32, f.size.width as f32, f.size.height as f32])
+}
+
+pub fn set_window_frame(window: &impl HasWindowHandle, [x, y, w, h]: [f32; 4]) {
+    let (Some(win), Some(ph)) = (ns_window(window), primary_height()) else { return };
+    let rect = NSRect::new(
+        NSPoint::new(x as f64, ph - y as f64 - h as f64),
+        NSSize::new(w.max(1.0) as f64, h.max(1.0) as f64),
+    );
+    win.setFrame_display(rect, true);
+}
+
+pub fn set_passthrough(window: &impl HasWindowHandle, on: bool) {
+    if let Some(w) = ns_window(window) {
+        w.setIgnoresMouseEvents(on);
+    }
+}
+
+pub fn set_shadow(window: &impl HasWindowHandle, on: bool) {
+    if let Some(w) = ns_window(window) {
+        w.setHasShadow(on);
+        w.invalidateShadow();
+    }
+}
+
+/// A native context menu at the pointer, over `window`.
+pub fn show_menu(window: &impl HasWindowHandle, menu: &tray_icon::menu::Menu) {
+    use tray_icon::menu::ContextMenu;
+    if let Some(view) = ns_view(window) {
+        // SAFETY: the view is GPUI's live content view.
+        unsafe {
+            menu.show_context_menu_for_nsview(view as *const c_void, None);
+        }
+    }
+}
+
+/// Show or hide a window without closing it.
+pub fn set_visible(window: &impl HasWindowHandle, on: bool) {
+    if let Some(w) = ns_window(window) {
+        if on {
+            w.orderFrontRegardless();
+        } else {
+            w.orderOut(None);
+        }
+    }
+}

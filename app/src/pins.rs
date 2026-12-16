@@ -1,0 +1,339 @@
+//! Every pin, and what acts on several at once: the clipboard pin (⌥V),
+//! hide and show all (⇧F3), close all, the batch of ⇧-clicked pins, and
+//! each pin's menu.
+
+use std::rc::Rc;
+
+use gpui::{
+    App, AppContext, Bounds, Global, WindowAppearance, WindowBackgroundAppearance, WindowBounds,
+    WindowHandle, WindowKind, WindowOptions, point, px, size,
+};
+use image::RgbaImage;
+use oculi_core::annot::Shape;
+use oculi_ui::{Ops, PinAction, PinEvent, PinView, WindowOps};
+use tray_icon::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
+
+use crate::platform;
+
+#[derive(Default)]
+pub struct Pins {
+    list: Vec<(u64, WindowHandle<PinView>)>,
+    next: u64,
+    hidden: bool,
+}
+
+impl Global for Pins {}
+
+/// The platform's window operations, for the pin views.
+struct MacOps;
+
+impl WindowOps for MacOps {
+    fn frame(&self, window: &gpui::Window) -> Option<[f32; 4]> {
+        platform::window_frame(window)
+    }
+    fn set_frame(&self, window: &gpui::Window, frame: [f32; 4]) {
+        platform::set_window_frame(window, frame);
+    }
+    fn set_passthrough(&self, window: &gpui::Window, on: bool) {
+        platform::set_passthrough(window, on);
+    }
+    fn set_shadow(&self, window: &gpui::Window, on: bool) {
+        platform::set_shadow(window, on);
+    }
+}
+
+pub fn install(cx: &mut App) {
+    cx.set_global(Pins::default());
+    cx.set_global(Ops(Rc::new(MacOps)));
+}
+
+/// Pin `image` with its top left at `at` (global points).
+pub fn open(image: RgbaImage, shapes: Vec<Shape>, at: (f32, f32), scale: f32, cx: &mut App) {
+    let id = {
+        let pins = cx.global_mut::<Pins>();
+        pins.next += 1;
+        pins.next
+    };
+    let (w, h) = (image.width() as f32 / scale, image.height() as f32 / scale);
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds {
+            origin: point(px(0.0), px(0.0)),
+            size: size(px(w), px(h)),
+        })),
+        titlebar: None,
+        focus: true,
+        show: true,
+        kind: WindowKind::PopUp,
+        is_movable: true,
+        is_resizable: false,
+        is_minimizable: false,
+        window_background: WindowBackgroundAppearance::Transparent,
+        ..Default::default()
+    };
+    let opened = cx.open_window(options, move |window, cx| {
+        let view = cx.new(|cx| PinView::new(id, image, shapes, scale, on_event, cx));
+        window.focus(&view.read(cx).focus_handle(), cx);
+        view
+    });
+    match opened {
+        Ok(handle) => {
+            let _ = handle.update(cx, |v, window, _| {
+                let (w, h) = v.window_size();
+                platform::set_window_frame(window, [at.0, at.1, w, h]);
+                platform::set_shadow(window, true);
+            });
+            let pins = cx.global_mut::<Pins>();
+            pins.list.push((id, handle));
+            if pins.hidden {
+                pins.hidden = false;
+                set_all_visible(cx, true);
+            }
+            tracing::info!(id, "pinned");
+        }
+        Err(error) => tracing::error!(%error, "cannot open the pin"),
+    }
+}
+
+fn handle(id: u64, cx: &App) -> Option<WindowHandle<PinView>> {
+    cx.global::<Pins>().list.iter().find(|(i, _)| *i == id).map(|(_, h)| *h)
+}
+
+fn close(id: u64, cx: &mut App) {
+    if let Some(h) = handle(id, cx) {
+        let _ = h.update(cx, |_, window, _| window.remove_window());
+    }
+    cx.global_mut::<Pins>().list.retain(|(i, _)| *i != id);
+}
+
+fn on_event(id: u64, event: PinEvent, cx: &mut App) {
+    match event {
+        PinEvent::Close => close(id, cx),
+        PinEvent::Copy(image) => {
+            let scale =
+                handle(id, cx).and_then(|h| h.read(cx).ok().map(|v| v.pin().scale)).unwrap_or(1.0);
+            crate::copy(&crate::styled(image, scale, cx), cx);
+        }
+        PinEvent::Save(image) => {
+            let scale =
+                handle(id, cx).and_then(|h| h.read(cx).ok().map(|v| v.pin().scale)).unwrap_or(1.0);
+            crate::save(crate::styled(image, scale, cx), cx);
+        }
+        PinEvent::ToggleSelected => {
+            if let Some(h) = handle(id, cx) {
+                let _ = h.update(cx, |v, _, cx| {
+                    let on = !v.is_selected();
+                    v.set_selected(on, cx);
+                });
+            }
+        }
+        PinEvent::Menu => show_menu(id, cx),
+    }
+}
+
+/// The pins an action from `id`'s menu applies to: the ⇧-clicked batch
+/// when `id` is in it, else `id` alone.
+fn targets(id: u64, cx: &App) -> Vec<u64> {
+    let pins = &cx.global::<Pins>().list;
+    let selected: Vec<u64> = pins
+        .iter()
+        .filter(|(_, h)| h.read(cx).is_ok_and(|v| v.is_selected()))
+        .map(|(i, _)| *i)
+        .collect();
+    if selected.contains(&id) { selected } else { vec![id] }
+}
+
+/// Apply `action` to pin `id` (and its batch, for batch-able actions).
+pub fn act(id: u64, action: PinAction, cx: &mut App) {
+    let batch = matches!(
+        action,
+        PinAction::Close
+            | PinAction::Opacity(_)
+            | PinAction::Shadow
+            | PinAction::Passthrough(_)
+            | PinAction::Invert
+            | PinAction::Gray
+            | PinAction::Zoom100
+    );
+    let ids = if batch { targets(id, cx) } else { vec![id] };
+    for id in ids {
+        if action == PinAction::Close {
+            close(id, cx);
+        } else if let Some(h) = handle(id, cx) {
+            let _ = h.update(cx, |v, window, cx| v.act(action, window, cx));
+        }
+    }
+}
+
+const MENU_PREFIX: &str = "pin:";
+
+fn item(id: u64, name: &str, label: &str) -> MenuItem {
+    MenuItem::with_id(format!("{MENU_PREFIX}{id}:{name}"), label, true, None)
+}
+
+fn check(id: u64, name: &str, label: &str, on: bool) -> CheckMenuItem {
+    CheckMenuItem::with_id(format!("{MENU_PREFIX}{id}:{name}"), label, true, on, None)
+}
+
+fn show_menu(id: u64, cx: &mut App) {
+    let Some(h) = handle(id, cx) else { return };
+    let Ok(view) = h.read(cx) else { return };
+    let pin = view.pin().clone();
+    let batch = targets(id, cx).len();
+    let menu = Menu::new();
+    let opacity = Submenu::with_items(
+        format!("不透明度  {:.0}%", pin.opacity * 100.0),
+        true,
+        &[&item(id, "opacity+", "增加  ⌃+"), &item(id, "opacity-", "降低  ⌃−")],
+    );
+    let turn = Submenu::with_items(
+        "旋转与翻转",
+        true,
+        &[
+            &item(id, "rotate-left", "向左旋转  1"),
+            &item(id, "rotate-right", "向右旋转  2"),
+            &item(id, "flip-h", "水平翻转  3"),
+            &item(id, "flip-v", "垂直翻转  4"),
+        ],
+    );
+    let close_label =
+        if batch > 1 { format!("关闭选中的 {batch} 张贴图") } else { "关闭  Esc".into() };
+    let built = (|| -> Result<(), tray_icon::menu::Error> {
+        let (opacity, turn) = (opacity?, turn?);
+        menu.append_items(&[
+            &item(id, "copy", "复制  ⌘C"),
+            &item(id, "save", "另存为…  ⌘S"),
+            &PredefinedMenuItem::separator(),
+            &item(id, "annotate", "标注  Space"),
+            &item(id, "crop", "裁剪"),
+        ])?;
+        if pin.crop.is_some() {
+            menu.append(&item(id, "uncrop", "恢复原图"))?;
+        }
+        menu.append_items(&[
+            &check(id, "invert", "反色", pin.filter.invert),
+            &check(id, "gray", "灰度", pin.filter.gray),
+            &PredefinedMenuItem::separator(),
+            &check(id, "shadow", "阴影", pin.look.shadow),
+            &check(id, "passthrough", "鼠标穿透", pin.passthrough),
+            &opacity,
+            &turn,
+            &item(id, "zoom100", "缩放到 100%  0"),
+            &check(id, "thumbnail", "缩略图  双击", pin.thumbnail),
+            &PredefinedMenuItem::separator(),
+            &item(id, "hide", "隐藏所有贴图  ⇧F3"),
+            &item(id, "close", &close_label),
+        ])
+    })();
+    if let Err(error) = built {
+        tracing::error!(%error, "cannot build the pin menu");
+        return;
+    }
+    let _ = h.update(cx, |_, window, _| platform::show_menu(window, &menu));
+}
+
+/// A pin menu item was chosen: `pin:<id>:<action>`.
+pub fn menu_chosen(menu_id: &str, cx: &mut App) {
+    let Some(rest) = menu_id.strip_prefix(MENU_PREFIX) else { return };
+    let Some((id, name)) = rest.split_once(':') else { return };
+    let Ok(id) = id.parse::<u64>() else { return };
+    let passthrough =
+        handle(id, cx).and_then(|h| h.read(cx).ok().map(|v| v.pin().passthrough)).unwrap_or(false);
+    let action = match name {
+        "copy" => PinAction::Copy,
+        "save" => PinAction::Save,
+        "annotate" => PinAction::Annotate,
+        "crop" => PinAction::Crop,
+        "uncrop" => PinAction::Uncrop,
+        "invert" => PinAction::Invert,
+        "gray" => PinAction::Gray,
+        "shadow" => PinAction::Shadow,
+        "passthrough" => PinAction::Passthrough(!passthrough),
+        "opacity+" => PinAction::Opacity(1),
+        "opacity-" => PinAction::Opacity(-1),
+        "rotate-left" => PinAction::RotateLeft,
+        "rotate-right" => PinAction::RotateRight,
+        "flip-h" => PinAction::FlipHorizontal,
+        "flip-v" => PinAction::FlipVertical,
+        "zoom100" => PinAction::Zoom100,
+        "thumbnail" => PinAction::Thumbnail,
+        "close" => PinAction::Close,
+        "hide" => return toggle_hidden(cx),
+        _ => return,
+    };
+    act(id, action, cx);
+}
+
+fn set_all_visible(cx: &mut App, on: bool) {
+    let handles: Vec<_> = cx.global::<Pins>().list.iter().map(|(_, h)| *h).collect();
+    for h in handles {
+        let _ = h.update(cx, |_, window, _| platform::set_visible(window, on));
+    }
+}
+
+/// ⇧F3: hide every pin, or show them again.
+pub fn toggle_hidden(cx: &mut App) {
+    let hidden = !cx.global::<Pins>().hidden;
+    cx.global_mut::<Pins>().hidden = hidden;
+    set_all_visible(cx, !hidden);
+}
+
+pub fn close_all(cx: &mut App) {
+    let ids: Vec<u64> = cx.global::<Pins>().list.iter().map(|(i, _)| *i).collect();
+    for id in ids {
+        close(id, cx);
+    }
+}
+
+/// Clicks reach every pin again.
+pub fn release_passthrough(cx: &mut App) {
+    let ids: Vec<u64> = cx.global::<Pins>().list.iter().map(|(i, _)| *i).collect();
+    for id in ids {
+        if let Some(h) = handle(id, cx) {
+            let _ = h.update(cx, |v, window, cx| v.act(PinAction::Passthrough(false), window, cx));
+        }
+    }
+}
+
+/// `oculi --pin <file>`: pin an image file at the pointer, one pixel per point.
+pub fn from_file(file: &std::path::Path, cx: &mut App) {
+    match image::open(file) {
+        Ok(decoded) => {
+            let at =
+                platform::pointer().map(|(x, y)| (x as f32, y as f32)).unwrap_or((100.0, 100.0));
+            open(decoded.to_rgba8(), Vec::new(), at, 1.0, cx);
+        }
+        Err(error) => tracing::error!(%error, file = %file.display(), "cannot pin"),
+    }
+}
+
+/// ⌥V: pin what the clipboard holds — an image, an image file, or text as
+/// a card — at the pointer.
+pub fn from_clipboard(cx: &mut App) {
+    let Some(item) = cx.read_from_clipboard() else { return };
+    let at = platform::pointer().map(|(x, y)| (x as f32, y as f32)).unwrap_or((100.0, 100.0));
+    // Clipboard images carry no scale; a Retina Mac shows them at 2×.
+    let scale = 2.0;
+    for entry in item.entries() {
+        match entry {
+            gpui::ClipboardEntry::Image(image) => {
+                if let Ok(decoded) = image::load_from_memory(image.bytes()) {
+                    return open(decoded.to_rgba8(), Vec::new(), at, scale, cx);
+                }
+            }
+            gpui::ClipboardEntry::ExternalPaths(paths) => {
+                if let Some(decoded) = paths.paths().iter().find_map(|p| image::open(p).ok()) {
+                    return open(decoded.to_rgba8(), Vec::new(), at, scale, cx);
+                }
+            }
+            gpui::ClipboardEntry::String(_) => {}
+        }
+    }
+    if let Some(text) = item.text().filter(|t| !t.trim().is_empty()) {
+        let dark = matches!(
+            cx.window_appearance(),
+            WindowAppearance::Dark | WindowAppearance::VibrantDark
+        );
+        let card = oculi_render::text_card(&text, 15.0 * scale, dark);
+        open(card, Vec::new(), at, scale, cx);
+    }
+}

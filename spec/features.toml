@@ -73,6 +73,112 @@ status = "done"
 
 [[feature]]
 id = "CAP-EDIT-001"
-title = "Annotation (edit bar, sub edit bar, property bar)"
-status = "deferred"
-note = "Milestone 2"
+title = "Markup in the capture: edit bar and property bar below the selection; copy, save and pin carry it"
+status = "done"
+evidence = "oculi-ui annotate::tests; oculi-render tests"
+
+[[feature]]
+id = "CAP-RATIO-001"
+title = "Lock the selection to free, 1:1, 4:3, 3:2, 16:9 or 9:16 from the size bar"
+status = "done"
+evidence = "selection::tests::a_locked_ratio_*, locking_a_ratio_reshapes_the_selection"
+
+[[feature]]
+id = "CAP-ROUND-001"
+title = "Copy and save with rounded corners and a shadow (menu bar switch)"
+status = "done"
+evidence = "oculi-render tests::frame_rounds_corners_and_pads_for_the_shadow"
+
+# Milestone 2: pins, aligned with Snipaste Pro (behaviour only).
+
+[[feature]]
+id = "PIN-001"
+title = "Pin the selection (tool bar or F3) where it was; pin the clipboard (⌥V: image, image file or text card); oculi --pin <file>"
+status = "done"
+
+[[feature]]
+id = "PIN-002"
+title = "Drag to move; wheel or +/- zooms about the pointer; 0 is 100%; ⌃ wheel or ⌃+/- changes opacity (10–100%); the level shows briefly"
+status = "done"
+evidence = "pin::tests::zooming_keeps_the_point_under_the_cursor, opacity_moves_in_tenths_and_never_vanishes"
+
+[[feature]]
+id = "PIN-003"
+title = "1/2 rotate, 3/4 flip as seen; double click toggles a thumbnail"
+status = "done"
+evidence = "pin::tests::every_orientation_inverts, flips_follow_what_is_seen_after_a_turn"
+
+[[feature]]
+id = "PIN-004"
+title = "⌘C copies and ⌘S saves the pin as shown (markup, filters, crop, turn); Esc or ⌘W closes"
+status = "done"
+
+[[feature]]
+id = "PIN-005"
+title = "Right-click menu: copy, save, markup, crop, restore, invert, gray, shadow, click-through, opacity, turn, 100%, thumbnail, hide all, close"
+status = "done"
+note = "Native macOS menu instead of a drawn one: it is never clipped by a small pin."
+
+[[feature]]
+id = "PIN-006"
+title = "⇧F3 hides and shows every pin; menu bar closes all and releases click-through"
+status = "done"
+
+[[feature]]
+id = "PIN-PRO-CROP"
+title = "Crop a pin (Enter applies, Esc cancels); restore the original"
+status = "done"
+evidence = "pin::tests::cropping_to_everything_is_no_crop, window_points_map_to_source_through_crop_turn_and_zoom"
+
+[[feature]]
+id = "PIN-PRO-FILTER"
+title = "Invert and grayscale, non-destructive, exported as shown"
+status = "done"
+evidence = "oculi-render tests::invert_and_gray"
+
+[[feature]]
+id = "PIN-PRO-BATCH"
+title = "⇧-click pins into a batch; close, opacity, shadow, click-through, filters and 100% act on the batch"
+status = "done"
+
+[[feature]]
+id = "PIN-PRO-DROP"
+title = "Drop an image file on a pin to replace it"
+status = "partial"
+note = "GPUI receives file paths only; an image dragged straight from a web page is not a file. Copy it and press ⌥V."
+
+[[feature]]
+id = "ANN-001"
+title = "Tools: select V, rectangle R, ellipse E, line L, arrow A, pen P, marker M, mosaic X, blur B, text T, number N, magnifier G, eraser D"
+status = "done"
+evidence = "annot::tests, annotate::tests, oculi-render tests"
+
+[[feature]]
+id = "ANN-002"
+title = "Properties: 8 colours, 3 widths, fill none/solid/translucent, dashed, 3 font sizes; apply to the picked shape"
+status = "done"
+evidence = "annotate::tests::restyling_changes_the_picked_shape"
+
+[[feature]]
+id = "ANN-003"
+title = "Undo ⌘Z, redo ⇧⌘Z; pick, move and delete (⌫) shapes"
+status = "done"
+evidence = "annot::tests::undo_and_redo_walk_the_history, annotate::tests::drawing_then_picking_then_moving"
+
+[[feature]]
+id = "ANN-PRO-REEDIT"
+title = "Markup stays objects after leaving it; a capture's markup moves into its pin, still editable"
+status = "done"
+evidence = "annotate::tests::carried_shapes_are_not_an_undo_step"
+
+[[feature]]
+id = "ANN-PRO-NUMBER"
+title = "Number badges count up, and continue after undo"
+status = "done"
+evidence = "annot::tests::numbers_count_up_and_continue_after_undo"
+
+[[feature]]
+id = "ANN-PRO-MAGNIFIER"
+title = "Magnifier: a source box drawn twice its size beside it, joined by a dashed line"
+status = "done"
+evidence = "oculi-render tests::the_magnifier_copies_its_source_enlarged"

@@ -1,8 +1,9 @@
 //! Oculi: lives in the menu bar; ⌥C freezes every display and opens the
-//! capture overlay on each.
+//! capture overlay on each; ⌥V pins the clipboard.
 
 mod cli;
 mod instance;
+mod pins;
 mod platform;
 
 use std::{path::PathBuf, sync::Arc};
@@ -23,16 +24,30 @@ use oculi_core::naming::{Stamp, capture_file_name};
 use oculi_ui::{Assets, Outcome, Overlay};
 use tray_icon::{
     Icon, TrayIcon, TrayIconBuilder,
-    menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem},
+    menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem},
 };
 
 /// eSearch's default capture shortcut.
 const HOTKEY_TITLE: &str = "⌥C";
+const PIN_HOTKEY_TITLE: &str = "⌥V";
+const HIDE_PINS_TITLE: &str = "⇧F3";
 
 enum Command {
     Capture,
+    PinClipboard,
+    TogglePins,
+    ClosePins,
+    ReleasePassthrough,
+    ToggleExportStyle,
+    PinMenu(String),
+    PinFile(PathBuf),
     Quit,
 }
+
+/// Whether copied and saved images get rounded corners and a shadow.
+#[derive(Default)]
+struct ExportStyle(bool);
+impl Global for ExportStyle {}
 
 /// The overlays of the capture in progress, one per display.
 #[derive(Default)]
@@ -64,7 +79,14 @@ fn main() {
             }
         });
     }
-    let listener = match instance::claim(args.capture) {
+    let request = match (&args.pin, args.capture) {
+        (Some(file), _) => {
+            Some(instance::Request::Pin(std::fs::canonicalize(file).unwrap_or(file.clone())))
+        }
+        (None, true) => Some(instance::Request::Capture),
+        (None, false) => None,
+    };
+    let listener = match instance::claim(request.as_ref()) {
         Ok(Some(listener)) => listener,
         Ok(None) => return,
         Err(error) => {
@@ -75,16 +97,27 @@ fn main() {
     let (commands, receiver) = async_channel::unbounded();
     {
         let commands = commands.clone();
-        instance::serve(listener, move || {
-            let _ = commands.try_send(Command::Capture);
+        instance::serve(listener, move |request| {
+            let _ = commands.try_send(match request {
+                instance::Request::Capture => Command::Capture,
+                instance::Request::Pin(file) => Command::PinFile(file),
+            });
         });
     }
-    if args.capture {
-        let _ = commands.try_send(Command::Capture);
+    match request {
+        Some(instance::Request::Capture) => {
+            let _ = commands.try_send(Command::Capture);
+        }
+        Some(instance::Request::Pin(file)) => {
+            let _ = commands.try_send(Command::PinFile(file));
+        }
+        None => {}
     }
     gpui_platform::application().with_assets(Assets).run(move |cx| {
         cx.set_activation_policy(ActivationPolicy::Accessory);
         cx.set_global(Session::default());
+        cx.set_global(ExportStyle::default());
+        pins::install(cx);
         let tray = match tray(commands.clone()) {
             Ok(tray) => tray,
             Err(error) => {
@@ -102,6 +135,16 @@ fn main() {
             while let Ok(command) = receiver.recv().await {
                 cx.update(|cx| match command {
                     Command::Capture => capture(cx),
+                    Command::PinClipboard => pins::from_clipboard(cx),
+                    Command::TogglePins => pins::toggle_hidden(cx),
+                    Command::ClosePins => pins::close_all(cx),
+                    Command::ReleasePassthrough => pins::release_passthrough(cx),
+                    Command::ToggleExportStyle => {
+                        let style = cx.global_mut::<ExportStyle>();
+                        style.0 = !style.0;
+                    }
+                    Command::PinMenu(id) => pins::menu_chosen(&id, cx),
+                    Command::PinFile(file) => pins::from_file(&file, cx),
                     Command::Quit => cx.quit(),
                 });
             }
@@ -111,18 +154,31 @@ fn main() {
 }
 
 fn tray(commands: async_channel::Sender<Command>) -> Result<TrayIcon, Box<dyn std::error::Error>> {
-    let capture = MenuItem::new(format!("截屏\t{HOTKEY_TITLE}"), true, None);
-    let quit = MenuItem::new("退出 Oculi", true, None);
+    let item = |id: &str, label: String| MenuItem::with_id(id, label, true, None);
     let menu = Menu::new();
-    menu.append_items(&[&capture, &PredefinedMenuItem::separator(), &quit])?;
-    let (capture_id, quit_id) = (capture.id().clone(), quit.id().clone());
+    menu.append_items(&[
+        &item("capture", format!("截屏\t{HOTKEY_TITLE}")),
+        &item("pin-clipboard", format!("从剪贴板贴图\t{PIN_HOTKEY_TITLE}")),
+        &PredefinedMenuItem::separator(),
+        &item("toggle-pins", format!("隐藏/显示所有贴图\t{HIDE_PINS_TITLE}")),
+        &item("release-passthrough", "取消所有贴图的鼠标穿透".into()),
+        &item("close-pins", "关闭所有贴图".into()),
+        &PredefinedMenuItem::separator(),
+        &CheckMenuItem::with_id("export-style", "复制和保存时带圆角与阴影", true, false, None),
+        &PredefinedMenuItem::separator(),
+        &item("quit", "退出 Oculi".into()),
+    ])?;
     MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event: MenuEvent| {
-        let command = if event.id == capture_id {
-            Command::Capture
-        } else if event.id == quit_id {
-            Command::Quit
-        } else {
-            return;
+        let command = match event.id.as_ref() {
+            "capture" => Command::Capture,
+            "pin-clipboard" => Command::PinClipboard,
+            "toggle-pins" => Command::TogglePins,
+            "release-passthrough" => Command::ReleasePassthrough,
+            "close-pins" => Command::ClosePins,
+            "export-style" => Command::ToggleExportStyle,
+            "quit" => Command::Quit,
+            id if id.starts_with("pin:") => Command::PinMenu(id.to_string()),
+            _ => return,
         };
         let _ = commands.try_send(command);
     })));
@@ -151,15 +207,28 @@ fn hotkey(commands: async_channel::Sender<Command>) -> Option<GlobalHotKeyManage
     let manager = GlobalHotKeyManager::new()
         .inspect_err(|error| tracing::error!(%error, "no global shortcut"))
         .ok()?;
-    let key = HotKey::new(Some(Modifiers::ALT), Code::KeyC);
-    if let Err(error) = manager.register(key) {
-        tracing::error!(%error, "cannot register {HOTKEY_TITLE}; the menu still captures");
-    }
-    let id = key.id();
-    GlobalHotKeyEvent::set_event_handler(Some(move |event: GlobalHotKeyEvent| {
-        if event.id() == id && event.state() == HotKeyState::Pressed {
-            let _ = commands.try_send(Command::Capture);
+    let keys = [
+        (HotKey::new(Some(Modifiers::ALT), Code::KeyC), HOTKEY_TITLE),
+        (HotKey::new(Some(Modifiers::ALT), Code::KeyV), PIN_HOTKEY_TITLE),
+        (HotKey::new(Some(Modifiers::SHIFT), Code::F3), HIDE_PINS_TITLE),
+    ];
+    for (key, title) in keys {
+        if let Err(error) = manager.register(key) {
+            tracing::error!(%error, "cannot register {title}; the menu still does it");
         }
+    }
+    let ids = keys.map(|(k, _)| k.id());
+    GlobalHotKeyEvent::set_event_handler(Some(move |event: GlobalHotKeyEvent| {
+        if event.state() != HotKeyState::Pressed {
+            return;
+        }
+        let command = match ids.iter().position(|id| *id == event.id()) {
+            Some(0) => Command::Capture,
+            Some(1) => Command::PinClipboard,
+            Some(2) => Command::TogglePins,
+            _ => return,
+        };
+        let _ = commands.try_send(command);
     }));
     Some(manager)
 }
@@ -230,9 +299,21 @@ fn finish(outcome: Outcome, cx: &mut App) {
     }
     match outcome {
         Outcome::Cancel => {}
-        Outcome::Copy(image) => copy(&image, cx),
-        Outcome::Save(image) => save(image, cx),
+        Outcome::Copy(image, scale) => copy(&styled(image, scale, cx), cx),
+        Outcome::Save(image, scale) => save(styled(image, scale, cx), cx),
+        Outcome::Pin { image, shapes, at, scale } => pins::open(image, shapes, at, scale, cx),
     }
+}
+
+/// The exported image, with rounded corners and a shadow when the menu
+/// asks for them.
+fn styled(image: RgbaImage, scale: f32, cx: &App) -> RgbaImage {
+    if !cx.global::<ExportStyle>().0 {
+        return image;
+    }
+    let look =
+        oculi_core::pin::Look { radius: 10.0, border: 0.0, shadow: true, ..Default::default() };
+    oculi_render::frame(&image, &look, scale)
 }
 
 fn png(image: &RgbaImage) -> Vec<u8> {
@@ -245,7 +326,7 @@ fn png(image: &RgbaImage) -> Vec<u8> {
     bytes
 }
 
-fn copy(image: &RgbaImage, cx: &mut App) {
+pub(crate) fn copy(image: &RgbaImage, cx: &mut App) {
     let png = gpui::Image::from_bytes(gpui::ImageFormat::Png, png(image));
     cx.write_to_clipboard(gpui::ClipboardItem::new_image(&png));
     tracing::info!(width = image.width(), height = image.height(), "copied");
@@ -272,7 +353,7 @@ fn pictures() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join("Pictures")
 }
 
-fn save(image: RgbaImage, cx: &mut App) {
+pub(crate) fn save(image: RgbaImage, cx: &mut App) {
     cx.activate(true);
     let chosen = cx.prompt_for_new_path(&pictures(), Some(&file_name()));
     cx.spawn(async move |_| {

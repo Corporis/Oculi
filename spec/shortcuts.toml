@@ -12,3 +12,26 @@ reselect = { esearch = "S", oculi = "S" }
 copy_color = { esearch = "K", oculi = "K" }
 color_formats = { esearch = "right click", oculi = "right click" }
 nudge = { esearch = "arrows; Ctrl ×5, Shift ×10", oculi = "arrows; ⌃ ×5, ⇧ ×10" }
+
+[pin]
+# Snipaste-like; its docs were unreachable from this machine, see unresolved.md.
+pin_selection = "F3 (in the capture)"
+pin_clipboard = "⌥V (global)"
+hide_all = "⇧F3 (global)"
+markup = "Space"
+zoom = "wheel, + / -, 0 = 100%"
+opacity = "⌃ wheel, ⌃+ / ⌃-"
+rotate = "1 left, 2 right"
+flip = "3 horizontal, 4 vertical"
+thumbnail = "double click"
+copy = "⌘C"
+save = "⌘S"
+close = "Esc, ⌘W"
+batch = "⇧ click"
+
+[markup]
+tools = "V select, R rect, E ellipse, L line, A arrow, P pen, M marker, X mosaic, B blur, T text, N number, G magnifier, D eraser"
+undo = "⌘Z"
+redo = "⇧⌘Z"
+delete = "⌫"
+text = "Enter new line, ⌘Enter or Esc finishes"

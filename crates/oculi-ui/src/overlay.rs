@@ -17,19 +17,36 @@ use image::RgbaImage;
 use oculi_capture::Frame;
 use oculi_core::{
     Handle, Point, Rect, Selection,
+    annot::{Pt, Shape, Tool as MarkTool},
     color::{Format, Rgb},
     expr,
     selection::{Direction, Field, Release},
 };
 
-use crate::theme::{self, Palette};
+use crate::{
+    annotate::{self, Annotator},
+    theme::{self, Palette},
+};
 
 /// What the user chose. The app closes every overlay, then acts.
 pub enum Outcome {
     Cancel,
-    Copy(RgbaImage),
-    Save(RgbaImage),
+    /// The image and the display's pixels per point.
+    Copy(RgbaImage, f32),
+    Save(RgbaImage, f32),
+    /// Pin the selection: its pixels, its markup (in its own pixels), its
+    /// top left in global points and the display's scale.
+    Pin {
+        image: RgbaImage,
+        shapes: Vec<Shape>,
+        at: (f32, f32),
+        scale: f32,
+    },
 }
+
+/// The ratios the size bar's ratio button steps through.
+const RATIOS: [Option<(u32, u32)>; 6] =
+    [None, Some((1, 1)), Some((4, 3)), Some((3, 2)), Some((16, 9)), Some((9, 16))];
 
 type OnOutcome = Rc<dyn Fn(Outcome, &mut App)>;
 
@@ -95,7 +112,7 @@ impl Tool {
             Tool::Search => "以图搜图",
             Tool::Qr => "识别二维码",
             Tool::Open => "其他应用打开",
-            Tool::Pin => "贴图",
+            Tool::Pin => "贴图  F3",
             Tool::PinLive => "实时贴图",
             Tool::Record => "录屏",
             Tool::Long => "长截屏",
@@ -106,7 +123,7 @@ impl Tool {
     }
 
     fn ready(self) -> bool {
-        matches!(self, Tool::Close | Tool::Copy | Tool::Save)
+        matches!(self, Tool::Close | Tool::Copy | Tool::Save | Tool::Pin)
     }
 }
 
@@ -123,6 +140,14 @@ pub struct Overlay {
     all_formats: Option<Point>,
     /// A short note in the mouse bar: "copied", "next version".
     note: Option<SharedString>,
+    /// Markup over the selection, in image pixels.
+    ann: Annotator,
+    /// A markup tool is in use: presses inside the selection draw.
+    annotating: bool,
+    /// The selection with its markup, drawn over it while there is markup.
+    marked: Option<Arc<RenderImage>>,
+    marked_stale: bool,
+    retired: Vec<Arc<RenderImage>>,
     focus: FocusHandle,
     on_outcome: OnOutcome,
 }
@@ -143,6 +168,11 @@ impl Overlay {
             editing: None,
             all_formats: None,
             note: None,
+            ann: Annotator::default(),
+            annotating: false,
+            marked: None,
+            marked_stale: false,
+            retired: Vec::new(),
             focus: cx.focus_handle(),
             on_outcome: Rc::new(on_outcome),
         }
@@ -175,20 +205,82 @@ impl Overlay {
         cx.defer(move |cx| on_outcome(outcome, cx));
     }
 
+    /// The selection as exported: with its markup.
     fn selected_image(&self) -> Option<RgbaImage> {
         let r = self.selection.rect();
-        (!r.is_empty()).then(|| self.frame.crop(r))
+        if r.is_empty() {
+            return None;
+        }
+        Some(if self.ann.doc.shapes().is_empty() {
+            self.frame.crop(r)
+        } else {
+            oculi_render::flatten(
+                &self.frame.image,
+                Some(r),
+                Default::default(),
+                self.ann.doc.shapes(),
+                Default::default(),
+            )
+        })
+    }
+
+    fn pin(&mut self, cx: &mut Context<Self>) {
+        self.ann.settle();
+        let r = self.selection.rect();
+        if r.is_empty() {
+            return;
+        }
+        let shapes = self
+            .ann
+            .doc
+            .shapes()
+            .iter()
+            .cloned()
+            .map(|mut s| {
+                s.translate(-r.x as f32, -r.y as f32);
+                s
+            })
+            .collect();
+        let s = self.scale();
+        let at = (
+            self.frame.origin.0 as f32 + r.x as f32 / s,
+            self.frame.origin.1 as f32 + r.y as f32 / s,
+        );
+        self.finish(Outcome::Pin { image: self.frame.crop(r), shapes, at, scale: s }, cx);
+    }
+
+    fn mark_changed(&mut self) {
+        self.marked_stale = true;
+    }
+
+    fn start_markup(&mut self) {
+        if !self.selection.is_detecting() || !self.selection.is_whole() {
+            self.annotating = true;
+        }
+    }
+
+    fn to_pt(&self, p: gpui::Point<Pixels>) -> Pt {
+        let s = self.scale();
+        Pt::new(f32::from(p.x) * s, f32::from(p.y) * s)
+    }
+
+    fn in_selection(&self, p: Pt) -> bool {
+        let r = self.selection.rect();
+        p.x >= r.x as f32
+            && p.y >= r.y as f32
+            && p.x <= r.right() as f32
+            && p.y <= r.bottom() as f32
     }
 
     fn copy(&mut self, cx: &mut Context<Self>) {
         if let Some(image) = self.selected_image() {
-            self.finish(Outcome::Copy(image), cx);
+            self.finish(Outcome::Copy(image, self.scale()), cx);
         }
     }
 
     fn save(&mut self, cx: &mut Context<Self>) {
         if let Some(image) = self.selected_image() {
-            self.finish(Outcome::Save(image), cx);
+            self.finish(Outcome::Save(image, self.scale()), cx);
         }
     }
 
@@ -197,6 +289,7 @@ impl Overlay {
             Tool::Close => self.finish(Outcome::Cancel, cx),
             Tool::Copy => self.copy(cx),
             Tool::Save => self.save(cx),
+            Tool::Pin => self.pin(cx),
             _ => self.note = Some("下一版本提供".into()),
         }
         cx.notify();
@@ -227,6 +320,15 @@ impl Overlay {
         self.commit_edit();
         self.note = None;
         self.all_formats = None;
+        if self.annotating {
+            let p = self.to_pt(e.position);
+            if self.in_selection(p) || self.ann.typing() {
+                self.ann.down(p, 4.0 * self.scale());
+                self.mark_changed();
+                cx.notify();
+            }
+            return;
+        }
         if e.click_count >= 2 && !self.selection.is_detecting() {
             let p = self.to_image(e.position);
             if self.selection.rect().contains(p) {
@@ -241,13 +343,26 @@ impl Overlay {
     fn mouse_move(&mut self, e: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
         let p = self.to_image(e.position);
         self.pointer = Some(p);
-        if e.pressed_button == Some(MouseButton::Left) {
+        if self.annotating {
+            if self.ann.is_drawing() {
+                self.ann.moved(self.to_pt(e.position));
+                self.mark_changed();
+            }
+        } else if e.pressed_button == Some(MouseButton::Left) {
             self.selection.pointer_move(p);
         }
         cx.notify();
     }
 
     fn mouse_up(&mut self, e: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if self.annotating {
+            if self.ann.is_drawing() {
+                self.ann.up(self.to_pt(e.position));
+                self.mark_changed();
+                cx.notify();
+            }
+            return;
+        }
         let p = self.to_image(e.position);
         let window = self.frame.window_at(p).map(|w| w.rect);
         if self.selection.pointer_up(p, window) == Release::SelectedWindow {
@@ -274,11 +389,38 @@ impl Overlay {
             cx.notify();
             return;
         }
+        if self.annotating || self.ann.typing() {
+            if self.ann.key(k.key.as_str(), k.key_char.as_deref(), m) {
+                self.mark_changed();
+                cx.notify();
+                return;
+            }
+            if k.key == "escape" {
+                // Escape leaves markup first, then the capture.
+                self.ann.settle();
+                self.ann.selected = None;
+                self.annotating = false;
+                self.mark_changed();
+                cx.notify();
+                return;
+            }
+        } else if !m.platform
+            && !m.control
+            && !m.alt
+            && let Some(t) = MarkTool::from_key(k.key.as_str())
+            && !self.selection.is_detecting()
+        {
+            self.ann.set_tool(t);
+            self.start_markup();
+            cx.notify();
+            return;
+        }
         let step = step(m);
         match (k.key.as_str(), m.platform) {
             ("escape", _) => self.finish(Outcome::Cancel, cx),
             ("c", true) | ("enter", false) => self.copy(cx),
             ("s", true) => self.save(cx),
+            ("f3", _) => self.pin(cx),
             ("a", true) => self.selection.select_all(),
             ("s", false) => self.selection.reset(),
             ("k", false) => {
@@ -354,7 +496,7 @@ fn step(m: gpui::Modifiers) -> i32 {
     }
 }
 
-fn render_image(rgba: &RgbaImage) -> RenderImage {
+pub(crate) fn render_image(rgba: &RgbaImage) -> RenderImage {
     // GPUI draws BGRA.
     let mut bgra = rgba.clone();
     for p in bgra.pixels_mut() {
@@ -383,6 +525,11 @@ impl Focusable for Overlay {
 
 struct Tip(SharedString, Palette);
 
+/// A tooltip in the overlay's style.
+pub(crate) fn tip(text: SharedString, pal: Palette, cx: &mut App) -> AnyView {
+    cx.new(|_| Tip(text, pal)).into()
+}
+
 impl Render for Tip {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
@@ -403,6 +550,26 @@ impl Render for Overlay {
         let dark =
             matches!(window.appearance(), WindowAppearance::Dark | WindowAppearance::VibrantDark);
         let pal = Palette::new(dark);
+        if self.marked_stale {
+            self.marked_stale = false;
+            let r = self.selection.rect();
+            let next = (self.ann.doc.visible().next().is_some() && !r.is_empty()).then(|| {
+                let flat = oculi_render::flatten(
+                    &self.frame.image,
+                    Some(r),
+                    Default::default(),
+                    self.ann.doc.visible(),
+                    Default::default(),
+                );
+                Arc::new(render_image(&flat))
+            });
+            if let Some(old) = std::mem::replace(&mut self.marked, next) {
+                self.retired.push(old);
+            }
+        }
+        for old in self.retired.drain(..) {
+            let _ = window.drop_image(old);
+        }
         let view = window.viewport_size();
         let (vw, vh) = (f32::from(view.width), f32::from(view.height));
 
@@ -415,7 +582,12 @@ impl Render for Overlay {
             .map(|r| r.clamped(self.frame.size()));
         let shown = hovered.unwrap_or(self.selection.rect());
         let held = self.pointer.and_then(|p| self.selection.handle_at(p, self.tolerance()));
-        let cursor = cursor_for(held, self.selection.is_dragging());
+        let in_sel = self.pointer.is_some_and(|p| self.selection.rect().contains(p));
+        let cursor = if self.annotating {
+            if in_sel { self.ann.cursor() } else { CursorStyle::Arrow }
+        } else {
+            cursor_for(held, self.selection.is_dragging())
+        };
 
         let mut root = div()
             .id("overlay")
@@ -437,14 +609,43 @@ impl Render for Overlay {
         if shown != Rect::of_size(self.frame.size()) {
             root = root.children(self.mask(shown, pal));
         }
+        if let Some(marked) = &self.marked {
+            root = root.child(
+                img(ImageSource::Render(marked.clone()))
+                    .absolute()
+                    .left(self.pt(shown.x))
+                    .top(self.pt(shown.y))
+                    .w(self.pt(shown.width))
+                    .h(self.pt(shown.height)),
+            );
+        }
         root = root.child(self.outline(shown, hovered.is_some(), pal));
+        if let Some(b) = self.ann.selection_bounds().filter(|_| self.annotating) {
+            let s = self.scale();
+            root = root.child(
+                div()
+                    .absolute()
+                    .left(px(b.x0 / s - 3.0))
+                    .top(px(b.y0 / s - 3.0))
+                    .w(px(b.width() / s + 6.0))
+                    .h(px(b.height() / s + 6.0))
+                    .border_1()
+                    .border_dashed()
+                    .border_color(pal.accent),
+            );
+        }
         if !self.selection.is_detecting() || hovered.is_none() {
             root = root.child(self.size_bar(shown, vw, pal, cx));
             if !self.selection.is_dragging() {
                 root = root.child(self.tool_bar(shown, vw, vh, pal, cx));
+                if !self.selection.is_detecting() || !self.selection.is_whole() {
+                    root = root.child(self.edit_bars(shown, vw, vh, pal, cx));
+                }
             }
         }
-        if let Some(p) = self.all_formats.or(self.pointer) {
+        if !self.annotating
+            && let Some(p) = self.all_formats.or(self.pointer)
+        {
             root = root.child(self.mouse_bar(p, vw, vh, pal, cx));
         }
         root
@@ -478,7 +679,7 @@ impl Overlay {
     fn outline(&self, r: Rect, window: bool, pal: Palette) -> Div {
         let mut d = self.rect_div(r).border_color(pal.accent);
         d = if window { d.border_2() } else { d.border_1() };
-        if !window && !self.selection.is_detecting() {
+        if !window && !self.selection.is_detecting() && !self.annotating {
             let half = theme::HANDLE / 2.0;
             for h in Handle::RESIZE {
                 let a = h.anchor(r);
@@ -559,6 +760,68 @@ impl Overlay {
             .child(field(Field::Width, cx))
             .child(sep("×"))
             .child(field(Field::Height, cx))
+            .child(self.ratio_button(pal, cx))
+    }
+
+    fn ratio_button(&self, pal: Palette, cx: &mut Context<Self>) -> Stateful<Div> {
+        let ratio = self.selection.ratio();
+        let label: SharedString = match ratio {
+            Some((w, h)) => format!("{w}:{h}").into(),
+            None => "自由".into(),
+        };
+        div()
+            .id("ratio")
+            .ml_1()
+            .px_1()
+            .rounded(px(4.0))
+            .when(ratio.is_some(), |d| d.text_color(pal.accent))
+            .hover(|d| d.bg(pal.hover))
+            .cursor(CursorStyle::PointingHand)
+            .tooltip(move |_, cx| tip("长宽比（点击切换）".into(), pal, cx))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(move |this, _, _, cx| {
+                let i = RATIOS.iter().position(|r| *r == ratio).unwrap_or(0);
+                this.selection.set_ratio(RATIOS[(i + 1) % RATIOS.len()]);
+                this.mark_changed();
+                cx.notify();
+            }))
+            .child(label)
+    }
+
+    /// The markup bars below the selection (above it, or inside its
+    /// bottom, when there is no room).
+    fn edit_bars(&self, r: Rect, vw: f32, vh: f32, pal: Palette, cx: &mut Context<Self>) -> Div {
+        let width = annotate::bars_width();
+        let height = annotate::BARS_HEIGHT;
+        let (top, bottom) = (f32::from(self.pt(r.y)), f32::from(self.pt(r.bottom())));
+        let y = if bottom + theme::GAP + height <= vh {
+            bottom + theme::GAP
+        } else if top - theme::GAP * 2.0 - theme::BAR - height >= 0.0 {
+            top - theme::GAP * 2.0 - theme::BAR - height
+        } else {
+            (bottom - theme::GAP - height).max(4.0)
+        };
+        let x = f32::from(self.pt(r.x)).clamp(4.0, (vw - width - theme::TOOL - 24.0).max(4.0));
+        div()
+            .absolute()
+            .left(px(x))
+            .top(px(y))
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(annotate::bars(
+                &self.ann,
+                pal,
+                cx,
+                |v: &mut Overlay| {
+                    v.annotating = true;
+                    v.marked_stale = true;
+                    &mut v.ann
+                },
+                |v: &mut Overlay, _, _| {
+                    v.annotating = false;
+                    v.ann.selected = None;
+                },
+            ))
     }
 
     fn tool_bar(

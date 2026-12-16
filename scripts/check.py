@@ -14,7 +14,7 @@ JOBS = [
 ]
 
 # Logic crates never pull in a UI toolkit.
-NO_GPUI = ["oculi-core", "oculi-capture"]
+NO_GPUI = ["oculi-core", "oculi-capture", "oculi-render"]
 
 
 def run(name, cmd):

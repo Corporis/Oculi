@@ -1,7 +1,8 @@
 //! The command line, a subset of eSearch's: capture without the overlay.
 //!
 //! `oculi --save --clipboard` puts the whole screen on the clipboard;
-//! `oculi --save --path <dir> [--delay <ms>]` writes it as a PNG.
+//! `oculi --save --path <dir> [--delay <ms>]` writes it as a PNG;
+//! `oculi --pin <file>` pins an image.
 
 use std::path::PathBuf;
 
@@ -25,6 +26,9 @@ pub struct Args {
     /// Open the overlay once at launch.
     #[arg(long)]
     pub capture: bool,
+    /// Pin an image file (in the running Oculi).
+    #[arg(long, value_name = "FILE")]
+    pub pin: Option<PathBuf>,
 }
 
 impl Args {
