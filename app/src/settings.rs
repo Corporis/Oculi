@@ -11,7 +11,7 @@ use oculi_ui::{Host, SETTINGS_MIN_SIZE, SETTINGS_SIZE, Settings, SettingsInfo};
 use crate::platform;
 
 const TITLE: &str = "Oculi 设置";
-const LOGO: &[u8] = include_bytes!("../assets/Oculi-1024.png");
+const LOGO: &[u8] = include_bytes!("../assets/AppIcon.icon/Assets/mark.png");
 
 struct Open(WindowHandle<Settings>);
 impl Global for Open {}

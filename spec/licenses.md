@@ -5,7 +5,7 @@ Oculi is MIT. eSearch is GPL-3.0: it was read as a description of behaviour
 asset or icon is copied into this repository. The tool bar icons in
 `crates/oculi-ui/icons` were drawn for Oculi.
 
-The app icon is Oculi's own logo (`app/assets/Oculi-1024.png`).
+The app icon is Oculi's own logo (`app/assets/AppIcon.icon`).
 
 Dependencies: GPUI (Apache-2.0), xcap (Apache-2.0), tray-icon and
 global-hotkey (MIT/Apache-2.0), image (MIT/Apache-2.0), cordis-ui (MIT), oar-ocr-core (Apache-2.0), ONNX

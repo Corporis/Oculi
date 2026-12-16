@@ -10,7 +10,10 @@ app=build/Oculi.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp target/release/oculi "$app/Contents/MacOS/oculi"
-cp app/assets/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+# The plate under the logo is Nervi's and Cordis's.
+xcrun actool app/assets/AppIcon.icon --compile "$app/Contents/Resources" \
+  --platform macosx --minimum-deployment-target "$min_macos" --app-icon AppIcon \
+  --output-partial-info-plist build/icon.plist >/dev/null
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -21,6 +24,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>dev.corporis.oculi</string>
   <key>CFBundleExecutable</key><string>oculi</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundleIconName</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$version</string>
   <key>CFBundleVersion</key><string>$version</string>
