@@ -148,16 +148,80 @@ pub struct Selection {
     /// nothing has been drawn yet.
     detecting: bool,
     gesture: Gesture,
+    /// A locked width : height, kept while drawing and resizing.
+    ratio: Option<(u32, u32)>,
 }
 
 impl Selection {
     /// The whole image selected, window detection on.
     pub fn new(bounds: Size) -> Self {
-        Self { bounds, rect: Rect::of_size(bounds), detecting: true, gesture: Gesture::Idle }
+        Self {
+            bounds,
+            rect: Rect::of_size(bounds),
+            detecting: true,
+            gesture: Gesture::Idle,
+            ratio: None,
+        }
     }
 
     pub fn rect(&self) -> Rect {
         self.rect
+    }
+
+    pub fn ratio(&self) -> Option<(u32, u32)> {
+        self.ratio
+    }
+
+    /// Lock width : height, or unlock with `None`. A locked ratio reshapes
+    /// the current selection at once, keeping its top left and width.
+    pub fn set_ratio(&mut self, ratio: Option<(u32, u32)>) {
+        self.ratio = ratio.filter(|(w, h)| *w > 0 && *h > 0);
+        if let Some((rw, rh)) = self.ratio
+            && !self.detecting
+        {
+            let r = self.rect;
+            let h = (r.width as i64 * rh as i64 / rw as i64) as i32;
+            self.rect = Rect::new(r.x, r.y, r.width, h).clamped(self.bounds);
+        }
+    }
+
+    /// The corner `p` pulled from the fixed `anchor`, kept to the ratio:
+    /// the width leads and the height follows, on the side `p` is on.
+    fn ratio_corner(&self, anchor: Point, p: Point) -> Point {
+        let Some((rw, rh)) = self.ratio else { return p };
+        let w = (p.x - anchor.x).abs();
+        let h = (w as i64 * rh as i64 / rw as i64) as i32;
+        let dir = if p.y < anchor.y { -1 } else { 1 };
+        Point::new(p.x, anchor.y + dir * h)
+    }
+
+    fn with_ratio(&self, handle: Handle, start: Rect, r: Rect) -> Rect {
+        let Some((rw, rh)) = self.ratio else { return r };
+        let corner = |anchor: Point, moved: Point| {
+            Rect::from_corners(anchor, self.ratio_corner(anchor, moved))
+        };
+        let fitted = match handle {
+            Handle::Move => return r,
+            Handle::SouthEast => {
+                corner(Point::new(start.x, start.y), Point::new(r.right(), r.bottom()))
+            }
+            Handle::NorthWest => {
+                corner(Point::new(start.right(), start.bottom()), Point::new(r.x, r.y))
+            }
+            Handle::NorthEast => {
+                corner(Point::new(start.x, start.bottom()), Point::new(r.right(), r.y))
+            }
+            Handle::SouthWest => {
+                corner(Point::new(start.right(), start.y), Point::new(r.x, r.bottom()))
+            }
+            Handle::East | Handle::West => {
+                Rect::new(r.x, r.y, r.width, (r.width as i64 * rh as i64 / rw as i64) as i32)
+            }
+            Handle::North | Handle::South => {
+                Rect::new(r.x, r.y, (r.height as i64 * rw as i64 / rh as i64) as i32, r.height)
+            }
+        };
+        fitted.clamped(self.bounds)
     }
 
     pub fn bounds(&self) -> Size {
@@ -225,12 +289,17 @@ impl Selection {
                 if (p.x - origin.x).abs() > CLICK_SLOP || (p.y - origin.y).abs() > CLICK_SLOP {
                     self.gesture = Gesture::Drawing { anchor: origin };
                     self.detecting = false;
-                    self.rect = Rect::from_corners(origin, p);
+                    self.rect = Rect::from_corners(origin, self.ratio_corner(origin, p))
+                        .clamped(self.bounds);
                 }
             }
-            Gesture::Drawing { anchor } => self.rect = Rect::from_corners(anchor, p),
+            Gesture::Drawing { anchor } => {
+                self.rect =
+                    Rect::from_corners(anchor, self.ratio_corner(anchor, p)).clamped(self.bounds)
+            }
             Gesture::Adjusting { handle, start, origin } => {
-                self.rect = adjusted(start, handle, p.x - origin.x, p.y - origin.y, self.bounds);
+                let r = adjusted(start, handle, p.x - origin.x, p.y - origin.y, self.bounds);
+                self.rect = self.with_ratio(handle, start, r);
             }
         }
     }
@@ -452,6 +521,32 @@ mod tests {
         assert_eq!(s.rect(), Rect::new(100, 99, 410, 300));
         s.nudge(Direction::Left, 50, Some(Handle::Move));
         assert_eq!(s.rect(), Rect::new(50, 99, 410, 300));
+    }
+
+    #[test]
+    fn a_locked_ratio_holds_while_drawing_and_resizing() {
+        let mut s = Selection::new(SCREEN);
+        s.set_ratio(Some((16, 9)));
+        s.pointer_down(Point::new(100, 100), 8);
+        s.pointer_move(Point::new(260, 400));
+        s.pointer_up(Point::new(260, 400), None);
+        assert_eq!(s.rect(), Rect::new(100, 100, 160, 90));
+        s.pointer_down(Point::new(260, 190), 8);
+        s.pointer_move(Point::new(420, 190));
+        s.pointer_up(Point::new(420, 190), None);
+        assert_eq!(s.rect(), Rect::new(100, 100, 320, 180));
+        s.pointer_down(Point::new(100, 150), 8);
+        s.pointer_move(Point::new(260, 150));
+        assert_eq!(s.rect().width * 9, s.rect().height * 16, "west edge keeps the ratio");
+    }
+
+    #[test]
+    fn locking_a_ratio_reshapes_the_selection() {
+        let mut s = drawn((0, 0), (400, 100));
+        s.set_ratio(Some((1, 1)));
+        assert_eq!(s.rect(), Rect::new(0, 0, 400, 400));
+        s.set_ratio(None);
+        assert_eq!(s.ratio(), None);
     }
 
     #[test]

@@ -1,0 +1,16 @@
+[package]
+name = "oculi-render"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Flatten an image, its filters, annotations and frame into pixels. One renderer for the screen and for export. No UI toolkit."
+
+[dependencies]
+oculi-core = { workspace = true }
+image = { workspace = true }
+tiny-skia = "0.12"
+ab_glyph = "0.2"
+
+[lints]
+workspace = true

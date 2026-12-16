@@ -4,7 +4,7 @@
 # it may be useful later".
 [workspace]
 resolver = "3"
-members = ["crates/oculi-core", "crates/oculi-capture", "crates/oculi-ui", "app"]
+members = ["crates/oculi-core", "crates/oculi-capture", "crates/oculi-render", "crates/oculi-ui", "app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -16,6 +16,7 @@ license = "MIT"
 oculi-core = { path = "crates/oculi-core" }
 oculi-capture = { path = "crates/oculi-capture" }
 oculi-ui = { path = "crates/oculi-ui" }
+oculi-render = { path = "crates/oculi-render" }
 # Design tokens are Cordis's, shared rather than copied (Corporis design language).
 cordis-ui = { git = "https://github.com/Corporis/Cordis", branch = "master" }
 # Same GPUI tag as Cordis, so the two never build two copies.
