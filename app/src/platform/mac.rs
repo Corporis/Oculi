@@ -63,7 +63,7 @@ pub fn pointer() -> Option<(f64, f64)> {
 // Pin windows.
 
 use objc2::{MainThreadMarker, rc::Retained};
-use objc2_app_kit::{NSScreen, NSView, NSWindow};
+use objc2_app_kit::{NSScreen, NSView, NSWindow, NSWindowAnimationBehavior, NSWindowStyleMask};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
@@ -110,6 +110,31 @@ pub fn set_window_frame(window: &impl HasWindowHandle, [x, y, w, h]: [f32; 4]) {
         NSSize::new(w.max(1.0) as f64, h.max(1.0) as f64),
     );
     win.setFrame_display(rect, true);
+}
+
+/// Show `window`, not yet on screen, over exactly `frame`: the menu bar too.
+///
+/// GPUI gives its panels a title bar, hidden. macOS keeps windows with one
+/// below the menu bar and rounds their corners, so it goes first.
+pub fn show_over_everything(window: &impl HasWindowHandle, frame: [f32; 4], focus: bool) {
+    let (Some(w), Some(view)) = (ns_window(window), ns_view(window)) else {
+        tracing::error!("the overlay has no window to show");
+        return;
+    };
+    // Still a panel that takes the keys without bringing Oculi forward.
+    w.setStyleMask(NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel);
+    w.setHasShadow(false);
+    w.setAnimationBehavior(NSWindowAnimationBehavior::None);
+    set_window_frame(window, frame);
+    if focus {
+        w.makeKeyAndOrderFront(None);
+    } else {
+        w.orderFrontRegardless();
+    }
+    // A new style mask takes the keys away from GPUI's view.
+    // SAFETY: GPUI hands out its live content view; it outlives this call.
+    let view: &NSView = unsafe { &*(view as *const NSView) };
+    w.makeFirstResponder(Some(view));
 }
 
 pub fn set_passthrough(window: &impl HasWindowHandle, on: bool) {

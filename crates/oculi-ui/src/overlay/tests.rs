@@ -258,3 +258,30 @@ fn a_download_does_not_stop_the_reading(cx: &mut TestAppContext) {
         o.reader.as_ref().is_some_and(|r| r.run.is_some() && matches!(r.state, State::Working))
     }));
 }
+
+#[gpui::test]
+fn the_size_bar_holds_its_numbers_clear_of_the_tool_bar(cx: &mut TestAppContext) {
+    let (_, _, cx) = open(app(None), cx);
+    let view = cx.update(|window, _| f32::from(window.viewport_size().width)).min(800.0);
+    for (x0, x1) in [(200.0, 600.0), (0.0, 30.0), (400.0, 430.0), (view - 30.0, view)] {
+        cx.simulate_keystrokes("s");
+        drag(cx, (x0, 200.0), (x1, 400.0));
+        let [bar, last, tools] = ["size-bar", "ratio", "tools"]
+            .map(|name| cx.debug_bounds(name).unwrap_or_else(|| panic!("no {name}")));
+        assert!(bar.left() >= px(0.0), "{bar:?}");
+        assert!(last.right() <= bar.right(), "{last:?} in {bar:?}");
+        assert!(bar.right() <= tools.left() || bar.left() >= tools.right(), "{bar:?} {tools:?}");
+    }
+}
+
+#[test]
+fn a_small_selection_at_either_edge_leaves_the_size_bar_room() {
+    for (x0, x1) in [(0.0, 30.0), (700.0, 730.0), (1390.0, 1440.0), (1100.0, 1410.0)] {
+        let tools = toolbar::left(x0, x1, 1440.0);
+        let (anchor, x) = size_bar_anchor(x0, x1, 1440.0);
+        let left = if anchor == Anchor::TopRight { x - SIZE_BAR_ROOM } else { x };
+        let right = left + SIZE_BAR_ROOM;
+        assert!(left >= 0.0 && right <= 1440.0, "{x0}..{x1}: {left}");
+        assert!(right <= tools || left >= tools + toolbar::WIDTH, "{x0}..{x1}: {left}");
+    }
+}

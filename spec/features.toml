@@ -24,7 +24,7 @@ evidence = "selection::tests::a_click_on_a_window_selects_it; oculi-capture wind
 id = "CAP-SIZEBAR-001"
 title = "Size bar x0,y0 x1,y1 w×h above the selection; each number editable with + - * / ( )"
 status = "done"
-evidence = "expr::tests, selection::tests::size_bar_fields_set_corners_and_size"
+evidence = "expr::tests, selection::tests::size_bar_fields_set_corners_and_size, overlay::tests::the_size_bar_holds_its_numbers_clear_of_the_tool_bar"
 
 [[feature]]
 id = "CAP-MOUSEBAR-001"

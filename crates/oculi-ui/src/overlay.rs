@@ -7,11 +7,11 @@
 use std::{rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{
-    AnyView, App, AppContext, Context, CursorStyle, Div, FocusHandle, Focusable, Hsla, ImageSource,
-    InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement, Pixels, Render, RenderImage, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, Window, WindowAppearance, div, img, prelude::FluentBuilder,
-    px,
+    Anchor, Anchored, AnyView, App, AppContext, Context, CursorStyle, Div, FocusHandle, Focusable,
+    Hsla, ImageSource, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Render, RenderImage, SharedString,
+    Stateful, StatefulInteractiveElement, Styled, Window, WindowAppearance, anchored, div, img,
+    point, prelude::FluentBuilder, px,
 };
 use image::RgbaImage;
 use oculi_capture::Frame;
@@ -52,6 +52,9 @@ pub enum Outcome {
 /// The ratios the size bar's ratio button steps through.
 const RATIOS: [Option<(u32, u32)>; 6] =
     [None, Some((1, 1)), Some((4, 3)), Some((3, 2)), Some((16, 9)), Some((9, 16))];
+
+/// The size bar with five-digit numbers in it, in points.
+const SIZE_BAR_ROOM: f32 = 360.0;
 
 type OnOutcome = Rc<dyn Fn(Outcome, &mut App)>;
 
@@ -459,6 +462,22 @@ pub(crate) fn render_image(rgba: &RgbaImage) -> RenderImage {
     RenderImage::new(vec![image::Frame::new(bgra)])
 }
 
+/// Where the size bar hangs: centred over a selection wide enough for it,
+/// else clear of the tool bar, which is taller than a small selection.
+fn size_bar_anchor(x0: f32, x1: f32, view_width: f32) -> (Anchor, f32) {
+    let tools = toolbar::left(x0, x1, view_width);
+    let after_tools = tools + toolbar::WIDTH + theme::GAP;
+    if x1 - x0 >= SIZE_BAR_ROOM {
+        (Anchor::TopCenter, (x0 + x1) / 2.0)
+    } else if tools >= x1 {
+        if x1 >= SIZE_BAR_ROOM { (Anchor::TopRight, x1) } else { (Anchor::TopLeft, after_tools) }
+    } else if view_width - x0 >= SIZE_BAR_ROOM {
+        (Anchor::TopLeft, x0)
+    } else {
+        (Anchor::TopRight, tools - theme::GAP)
+    }
+}
+
 fn cursor_for(handle: Option<Handle>, dragging: bool) -> CursorStyle {
     match handle {
         Some(Handle::Move) if dragging => CursorStyle::ClosedHand,
@@ -667,13 +686,13 @@ impl Overlay {
         d
     }
 
-    fn size_bar(&self, r: Rect, vw: f32, pal: Palette, cx: &mut Context<Self>) -> Div {
-        let width = 236.0;
+    /// As wide as its numbers, over the selection, never off the screen.
+    fn size_bar(&self, r: Rect, vw: f32, pal: Palette, cx: &mut Context<Self>) -> Anchored {
         let top = f32::from(self.pt(r.y)) - theme::GAP - theme::BAR;
         // Inside the selection's top when there is no room above.
         let top = if top < 4.0 { f32::from(self.pt(r.y)) + theme::GAP } else { top };
-        let centre = f32::from(self.pt(r.x)) + f32::from(self.pt(r.width)) / 2.0;
-        let left = (centre - width / 2.0).clamp(4.0, (vw - width - 4.0).max(4.0));
+        let (x0, x1) = (f32::from(self.pt(r.x)), f32::from(self.pt(r.right())));
+        let (anchor, x) = size_bar_anchor(x0, x1, vw);
 
         let field = |f: Field, cx: &mut Context<Self>| {
             let editing = self.editing.as_ref().filter(|(e, _)| *e == f);
@@ -700,16 +719,16 @@ impl Overlay {
                 .child(text)
         };
         let sep = |s: &'static str| div().text_color(pal.subtle).child(s);
-        div()
-            .absolute()
-            .left(px(left))
-            .top(px(top))
-            .w(px(width))
+        let bar = div()
+            .id("size-bar")
+            .debug_selector(|| "size-bar".into())
             .h(px(theme::BAR))
+            .px_1p5()
             .flex()
+            .flex_none()
             .items_center()
-            .justify_center()
             .gap_0p5()
+            .whitespace_nowrap()
             .rounded(px(theme::RADIUS))
             .bg(pal.surface)
             .border_1()
@@ -728,7 +747,12 @@ impl Overlay {
             .child(field(Field::Width, cx))
             .child(sep("×"))
             .child(field(Field::Height, cx))
-            .child(self.ratio_button(pal, cx))
+            .child(div().debug_selector(|| "ratio".into()).child(self.ratio_button(pal, cx)));
+        anchored()
+            .anchor(anchor)
+            .position(point(px(x), px(top)))
+            .snap_to_window_with_margin(px(4.0))
+            .child(bar)
     }
 
     fn ratio_button(&self, pal: Palette, cx: &mut Context<Self>) -> Stateful<Div> {

@@ -122,6 +122,7 @@ pub fn bar(
     });
     div()
         .id("tools")
+        .debug_selector(|| "tools".into())
         .absolute()
         .left(px(left))
         .top(px(top))

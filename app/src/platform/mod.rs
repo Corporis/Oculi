@@ -29,6 +29,8 @@ mod other {
         None
     }
     pub fn set_window_frame(_: &impl raw_window_handle::HasWindowHandle, _: [f32; 4]) {}
+    pub fn show_over_everything(_: &impl raw_window_handle::HasWindowHandle, _: [f32; 4], _: bool) {
+    }
     pub fn set_passthrough(_: &impl raw_window_handle::HasWindowHandle, _: bool) {}
     pub fn set_shadow(_: &impl raw_window_handle::HasWindowHandle, _: bool) {}
     pub fn set_visible(_: &impl raw_window_handle::HasWindowHandle, _: bool) {}

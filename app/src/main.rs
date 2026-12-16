@@ -280,6 +280,8 @@ fn capture(cx: &mut App) {
     let mut windows = Vec::with_capacity(frames.len());
     let focused = frames.iter().position(|f| contains(f, pointer)).unwrap_or(0);
     for (i, frame) in frames.into_iter().enumerate() {
+        let (origin, points) = (frame.origin, frame.points);
+        let display = [origin.0 as f32, origin.1 as f32, points.0 as f32, points.1 as f32];
         let frame = Arc::new(frame);
         let host = host.clone();
         let options = WindowOptions {
@@ -288,8 +290,9 @@ fn capture(cx: &mut App) {
                 size: size(px(frame.points.0 as f32), px(frame.points.1 as f32)),
             })),
             titlebar: None,
-            focus: i == focused,
-            show: true,
+            // On a Mac, shown once it covers the display.
+            focus: i == focused && cfg!(not(target_os = "macos")),
+            show: cfg!(not(target_os = "macos")),
             kind: WindowKind::PopUp,
             is_movable: false,
             is_resizable: false,
@@ -304,7 +307,12 @@ fn capture(cx: &mut App) {
             view
         });
         match opened {
-            Ok(handle) => windows.push(handle),
+            Ok(handle) => {
+                let _ = handle.update(cx, |_, window, _| {
+                    platform::show_over_everything(window, display, i == focused);
+                });
+                windows.push(handle);
+            }
             Err(error) => tracing::error!(%error, "cannot open the overlay"),
         }
     }
