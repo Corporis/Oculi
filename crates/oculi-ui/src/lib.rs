@@ -8,6 +8,7 @@
 
 mod annotate;
 mod host;
+mod note;
 mod ops;
 mod overlay;
 mod pin;
@@ -22,11 +23,22 @@ use std::borrow::Cow;
 
 pub use annotate::Annotator;
 pub use host::{Host, ModelState, PluginAction};
+pub use note::Note;
 pub use ops::{Ops, WindowOps};
 pub use overlay::{Outcome, Overlay};
 pub use pin::{PinAction, PinEvent, PinView};
 pub use settings::{SETTINGS_MIN_SIZE, SETTINGS_SIZE, Settings, SettingsInfo};
 pub use toolbar::SLOTS;
+
+/// Whether captures can be sent somewhere. Without a destination the button
+/// and its shortcut are not there at all.
+#[derive(Clone, Copy, Default)]
+pub struct CanSend(pub bool);
+impl gpui::Global for CanSend {}
+
+pub(crate) fn can_send(cx: &gpui::App) -> bool {
+    cx.try_global::<CanSend>().is_some_and(|c| c.0)
+}
 
 /// The icons, compiled in. Drawn for Oculi, or Nervi's; none come from eSearch.
 pub struct Assets;
@@ -38,6 +50,7 @@ macro_rules! icons {
 }
 
 const ICONS: &[(&str, &[u8])] = icons!(
+    "bookmark",
     "close",
     "copy",
     "dash",

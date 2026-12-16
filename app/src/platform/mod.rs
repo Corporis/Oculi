@@ -25,6 +25,10 @@ mod other {
     pub fn reduce_transparency() -> bool {
         false
     }
+    pub fn ask(_: &str, _: &str, _: &str) -> bool {
+        false
+    }
+    pub fn tell(_: &str, _: &str) {}
     pub fn pointer() -> Option<(f64, f64)> {
         None
     }

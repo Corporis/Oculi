@@ -33,6 +33,8 @@ pub enum PinEvent {
     Close,
     Copy(RgbaImage),
     Save(RgbaImage),
+    /// To the destination, on purpose.
+    Send(RgbaImage),
     /// Right click: the app shows the pin's menu.
     Menu,
     /// ⇧-click: add to or remove from the pins acted on together.
@@ -44,6 +46,7 @@ pub enum PinEvent {
 pub enum PinAction {
     Copy,
     Save,
+    Send,
     Annotate,
     Crop,
     Uncrop,
@@ -236,6 +239,7 @@ impl PinView {
         match action {
             PinAction::Copy => self.emit(PinEvent::Copy(self.export()), cx),
             PinAction::Save => self.emit(PinEvent::Save(self.export()), cx),
+            PinAction::Send => self.emit(PinEvent::Send(self.export()), cx),
             PinAction::Close => self.emit(PinEvent::Close, cx),
             PinAction::Annotate => self.toggle_markup(window, cx),
             PinAction::Crop => {
@@ -470,6 +474,7 @@ impl PinView {
             ("escape", false, _) | ("w", true, _) => PinAction::Close,
             ("c", true, _) => PinAction::Copy,
             ("s", true, _) => PinAction::Save,
+            ("d", true, _) if crate::can_send(cx) => PinAction::Send,
             ("space", false, _) => PinAction::Annotate,
             ("1", false, _) => PinAction::RotateLeft,
             ("2", false, _) => PinAction::RotateRight,
@@ -507,8 +512,9 @@ impl PinView {
     }
 }
 
-/// Room the hover bar's four buttons need, and its markup button alone.
-const HOVER_BAR: (f32, f32) = (4.0 * theme::TOOL + 32.0, theme::TOOL + 22.0);
+/// Room the hover bar's buttons need besides the buttons, and its markup
+/// button alone.
+const HOVER_BAR: f32 = 32.0;
 const HOVER_BUTTON: (f32, f32) = (theme::TOOL + 22.0, theme::TOOL + 22.0);
 
 impl PinView {
@@ -525,13 +531,16 @@ impl PinView {
         {
             return None;
         }
-        let all = [
+        let mut all = vec![
             ("icons/t-pen.svg", "标注  Space", PinAction::Annotate),
             ("icons/copy.svg", "复制  ⌘C", PinAction::Copy),
             ("icons/save.svg", "保存  ⌘S", PinAction::Save),
             ("icons/close.svg", "关闭  Esc", PinAction::Close),
         ];
-        let shown = if w >= HOVER_BAR.0 { all.len() } else { 1 };
+        if crate::can_send(cx) {
+            all.insert(3, ("icons/bookmark.svg", "存到 Cerebri  ⌘D", PinAction::Send));
+        }
+        let shown = if w >= all.len() as f32 * theme::TOOL + HOVER_BAR { all.len() } else { 1 };
         let buttons = all.into_iter().take(shown).map(|(icon, label, action)| {
             annotate::icon_button(format!("hover-{icon}"), icon, label, false, true, pal).on_click(
                 cx.listener(move |v, _, window, cx| {

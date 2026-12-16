@@ -7,6 +7,7 @@ mod instance;
 mod pins;
 mod platform;
 mod plugins;
+mod send;
 mod settings;
 mod worker;
 
@@ -52,6 +53,7 @@ enum Command {
     Settings,
     PinMenu(String),
     PinFile(PathBuf),
+    Send(send::Command),
     Quit,
 }
 
@@ -60,9 +62,10 @@ enum Command {
 struct ExportStyle(bool);
 impl Global for ExportStyle {}
 
-/// The overlays of the capture in progress, one per display.
+/// The overlays of the capture in progress, one per display, and when the
+/// screen was frozen.
 #[derive(Default)]
-struct Session(Vec<WindowHandle<Overlay>>);
+struct Session(Vec<WindowHandle<Overlay>>, Option<chrono::DateTime<chrono::Local>>);
 impl Global for Session {}
 
 /// The plugins and their downloads, for every capture.
@@ -150,7 +153,8 @@ fn main() {
         host.warm(cx);
         cx.set_global(PluginHost(host));
         pins::install(cx);
-        let tray = match tray(commands.clone()) {
+        send::install(commands.clone(), cx);
+        let tray = match tray(commands.clone(), cx) {
             Ok(tray) => tray,
             Err(error) => {
                 tracing::error!(%error, "cannot add Oculi to the menu bar");
@@ -181,6 +185,7 @@ fn main() {
                     }
                     Command::PinMenu(id) => pins::menu_chosen(&id, cx),
                     Command::PinFile(file) => pins::from_file(&file, cx),
+                    Command::Send(command) => send::act(command, cx),
                     Command::Quit => cx.quit(),
                 });
             }
@@ -189,7 +194,10 @@ fn main() {
     });
 }
 
-fn tray(commands: async_channel::Sender<Command>) -> Result<TrayIcon, Box<dyn std::error::Error>> {
+fn tray(
+    commands: async_channel::Sender<Command>,
+    cx: &App,
+) -> Result<TrayIcon, Box<dyn std::error::Error>> {
     let item = |id: &str, label: String| MenuItem::with_id(id, label, true, None);
     let menu = Menu::new();
     menu.append_items(&[
@@ -201,6 +209,7 @@ fn tray(commands: async_channel::Sender<Command>) -> Result<TrayIcon, Box<dyn st
         &item("close-pins", "关闭所有贴图".into()),
         &PredefinedMenuItem::separator(),
         &CheckMenuItem::with_id("export-style", "复制和保存时带圆角与阴影", true, false, None),
+        send::menu(cx),
         &PredefinedMenuItem::separator(),
         &item("settings", "设置…".into()),
         &item("quit", "退出 Oculi".into()),
@@ -215,6 +224,10 @@ fn tray(commands: async_channel::Sender<Command>) -> Result<TrayIcon, Box<dyn st
             "export-style" => Command::ToggleExportStyle,
             "settings" => Command::Settings,
             "quit" => Command::Quit,
+            id if id.starts_with(send::MENU_PREFIX) => match send::Command::chosen(id) {
+                Some(command) => Command::Send(command),
+                None => return,
+            },
             id if id.starts_with("pin:") => Command::PinMenu(id.to_string()),
             _ => return,
         };
@@ -282,6 +295,7 @@ fn capture(cx: &mut App) {
         return;
     }
     let started = std::time::Instant::now();
+    let at = chrono::Local::now();
     let frames = match oculi_capture::freeze_all() {
         Ok(frames) => frames,
         Err(error) => {
@@ -331,7 +345,7 @@ fn capture(cx: &mut App) {
         }
     }
     tracing::info!(displays = windows.len(), elapsed = ?started.elapsed(), "capture open");
-    cx.global_mut::<Session>().0 = windows;
+    cx.set_global(Session(windows, Some(at)));
 }
 
 fn contains(f: &Frame, pointer: Option<(f64, f64)>) -> bool {
@@ -341,12 +355,28 @@ fn contains(f: &Frame, pointer: Option<(f64, f64)>) -> bool {
     })
 }
 
-fn finish(outcome: Outcome, cx: &mut App) {
-    for handle in std::mem::take(&mut cx.global_mut::<Session>().0) {
+fn finish(outcome: Outcome, window: Option<oculi_capture::WindowArea>, cx: &mut App) {
+    let session = std::mem::take(cx.global_mut::<Session>());
+    let at = session.1.unwrap_or_else(chrono::Local::now);
+    for handle in session.0 {
         let _ = handle.update(cx, |_, window, _| window.remove_window());
     }
-    match outcome {
+    // First, so that nothing that follows can lose it.
+    match &outcome {
         Outcome::Cancel => {}
+        Outcome::Send(image) => send::explicit(image, at, window, cx),
+        Outcome::Copy(image, _) | Outcome::Save(image, _) => send::automatic(image, at, window, cx),
+        Outcome::Pin { image, shapes, .. } if shapes.is_empty() => {
+            send::automatic(image, at, window, cx);
+        }
+        Outcome::Pin { image, shapes, .. } => {
+            let flat =
+                oculi_render::flatten(image, None, Default::default(), shapes, Default::default());
+            send::automatic(&flat, at, window, cx);
+        }
+    }
+    match outcome {
+        Outcome::Cancel | Outcome::Send(_) => {}
         Outcome::Copy(image, scale) => copy(&styled(image, scale, cx), cx),
         Outcome::Save(image, scale) => save(styled(image, scale, cx), cx),
         Outcome::Pin { image, shapes, at, scale } => pins::open(image, shapes, at, scale, cx),

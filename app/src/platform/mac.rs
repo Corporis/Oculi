@@ -56,6 +56,33 @@ pub fn reduce_transparency() -> bool {
     NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency()
 }
 
+/// A question with one action and 取消, in a process of its own so that no
+/// window of ours waits inside a modal loop. Blocks; call it off the main
+/// thread.
+pub fn ask(title: &str, text: &str, action: &str) -> bool {
+    alert(
+        "display alert (item 1 of a) message (item 2 of a) buttons {\"取消\", item 3 of a} \
+         default button 1 cancel button 1",
+        &[title, text, action],
+    )
+}
+
+/// A message to read. Blocks as well.
+pub fn tell(title: &str, text: &str) {
+    alert("display alert (item 1 of a) message (item 2 of a) buttons {\"好\"}", &[title, text]);
+}
+
+/// The texts travel as arguments, never as script.
+fn alert(script: &str, texts: &[&str]) -> bool {
+    std::process::Command::new("/usr/bin/osascript")
+        .args(["-e", "on run a", "-e", script, "-e", "end run", "--"])
+        .args(texts)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
 /// The pointer in global points, top-left origin (the space displays are
 /// laid out in).
 pub fn pointer() -> Option<(f64, f64)> {

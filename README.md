@@ -42,6 +42,7 @@ the Corporis design language shared with
 | Enter | Read the text in the selection; see [Text](#text) |
 | ⌘C · double click | Copy the selection as PNG |
 | ⌘P | Pin the selection where it is |
+| ⌘D | Send to Cerebri, once connected |
 | ⌘S | Save as `Oculi-YYYY-MM-DD-HH-mm-ss-S.png` (Pictures by default) |
 | ⌘A | Select the whole display |
 | S | Start again, with window detection |
@@ -106,6 +107,23 @@ to move, restyle or delete it, even after the capture became a pin.
 
 ⌘Z undoes, ⇧⌘Z redoes, ⌫ deletes the picked shape, Esc finishes.
 
+## Cerebri
+
+Cerebri is a separate app that keeps
+captures and finds them again by the text in them. Oculi does not need it, and
+shows nothing of it in a capture until you connect the two:
+
+1. In Cerebri, open Settings, create a token for Oculi and press **Copy Connection**.
+2. In Oculi's menu, choose **Cerebri › 用剪贴板里的连接信息连接**.
+
+From then on every capture you copy, save or pin is also sent to Cerebri, into
+the folder of its day. You can turn that off and send single captures with ⌘D.
+When Cerebri is not running, captures wait in
+`~/Library/Application Support/Oculi/outbox` and are sent later. The names of
+the app and window are sent only if you turn that on. Copying only the text of a capture sends nothing.
+
+Oculi uses Cerebri's public API and nothing else.
+
 ## Command line
 
 ```bash
@@ -149,6 +167,7 @@ crates/oculi-capture  freeze displays and list windows (xcap); no UI toolkit
 crates/oculi-render   draw markup, filters and crops into pixels; no UI toolkit
 crates/oculi-plugin   what a plugin adds and is given: data only; no UI toolkit
 crates/oculi-models   download, check and delete the models plugins name; no UI toolkit
+crates/oculi-send     the queue that sends captures to a destination; no UI toolkit
 crates/oculi-ui       the GPUI overlay, pins and markup bars
 plugins/ocr           text recognition; links no UI toolkit, named only in app/src/builtins.rs
 app/                  menu bar, global shortcuts, single instance, CLI; unsafe only in app/src/platform

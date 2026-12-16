@@ -7,6 +7,7 @@ close = { esearch = "Escape", oculi = "Esc" }
 copy = { esearch = "Control+C", oculi = "⌘C, double click" }
 save = { esearch = "Control+S", oculi = "⌘S" }
 ocr = { esearch = "Enter", oculi = "Enter" }
+send = { esearch = "—", oculi = "⌘D, once a destination is connected" }
 select_all = { esearch = "Control+A", oculi = "⌘A" }
 reselect = { esearch = "S", oculi = "S" }
 copy_color = { esearch = "K", oculi = "K" }
@@ -26,6 +27,7 @@ flip = "3 horizontal, 4 vertical"
 thumbnail = "double click"
 copy = "⌘C"
 save = "⌘S"
+send = "⌘D"
 close = "Esc, ⌘W"
 batch = "⇧ click"
 

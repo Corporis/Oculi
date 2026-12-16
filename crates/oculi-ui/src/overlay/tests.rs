@@ -40,12 +40,13 @@ fn open(
         windows: vec![],
     });
     let (overlay, cx) = cx.add_window_view(|_, cx| {
-        let on_outcome = move |outcome, _: &mut App| {
+        let on_outcome = move |outcome, _, _: &mut App| {
             seen.borrow_mut().push(match outcome {
                 Outcome::Cancel => "cancel",
                 Outcome::Copy(..) => "copy",
                 Outcome::Save(..) => "save",
                 Outcome::Pin { .. } => "pin",
+                Outcome::Send(_) => "send",
             })
         };
         Overlay::new(frame, host, on_outcome, cx)
@@ -145,6 +146,18 @@ fn without_a_plugin_enter_copies_the_image(cx: &mut TestAppContext) {
     let (_, outcomes, cx) = open(Rc::new(host), cx);
     cx.simulate_keystrokes("enter");
     assert_eq!(*outcomes.borrow(), ["copy"]);
+}
+
+#[gpui::test]
+fn captures_are_sent_only_with_a_destination_and_text_never_stands_in_the_way(
+    cx: &mut TestAppContext,
+) {
+    let (_, outcomes, cx) = open(app(text(&["one"])), cx);
+    cx.simulate_keystrokes("cmd-d");
+    assert!(outcomes.borrow().is_empty());
+    cx.update(|_, cx| cx.set_global(crate::CanSend(true)));
+    cx.simulate_keystrokes("enter cmd-d");
+    assert_eq!(*outcomes.borrow(), ["send"]);
 }
 
 #[gpui::test]

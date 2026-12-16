@@ -14,7 +14,7 @@ use gpui::{
     point, prelude::FluentBuilder, px,
 };
 use image::RgbaImage;
-use oculi_capture::Frame;
+use oculi_capture::{Frame, WindowArea};
 use oculi_core::{
     Handle, Point, Rect, Selection,
     annot::{Pt, Shape, Tool as MarkTool},
@@ -39,6 +39,8 @@ pub enum Outcome {
     /// The image and the display's pixels per point.
     Copy(RgbaImage, f32),
     Save(RgbaImage, f32),
+    /// Send it to the destination, on purpose.
+    Send(RgbaImage),
     /// Pin the selection: its pixels, its markup (in its own pixels), its
     /// top left in global points and the display's scale.
     Pin {
@@ -56,7 +58,8 @@ const RATIOS: [Option<(u32, u32)>; 6] =
 /// The size bar with five-digit numbers in it, in points.
 const SIZE_BAR_ROOM: f32 = 360.0;
 
-type OnOutcome = Rc<dyn Fn(Outcome, &mut App)>;
+/// The outcome, and the window the selection shows, if it shows one.
+type OnOutcome = Rc<dyn Fn(Outcome, Option<WindowArea>, &mut App)>;
 
 pub struct Overlay {
     frame: Arc<Frame>,
@@ -91,7 +94,7 @@ impl Overlay {
     pub fn new(
         frame: Arc<Frame>,
         host: Rc<dyn Host>,
-        on_outcome: impl Fn(Outcome, &mut App) + 'static,
+        on_outcome: impl Fn(Outcome, Option<WindowArea>, &mut App) + 'static,
         cx: &mut Context<Self>,
     ) -> Self {
         let image = Arc::new(render_image(&frame.image));
@@ -141,7 +144,17 @@ impl Overlay {
 
     fn finish(&mut self, outcome: Outcome, cx: &mut Context<Self>) {
         let on_outcome = self.on_outcome.clone();
-        cx.defer(move |cx| on_outcome(outcome, cx));
+        let window = self.selected_window();
+        cx.defer(move |cx| on_outcome(outcome, window, cx));
+    }
+
+    /// The window in the middle of the selection; none for a whole display.
+    fn selected_window(&self) -> Option<WindowArea> {
+        let r = self.selection.rect();
+        if r.is_empty() || self.selection.is_whole() {
+            return None;
+        }
+        self.frame.window_at(Point::new(r.x + r.width / 2, r.y + r.height / 2)).cloned()
     }
 
     /// The selection as exported: with its markup.
@@ -224,6 +237,13 @@ impl Overlay {
         }
     }
 
+    fn send(&mut self, cx: &mut Context<Self>) {
+        self.ann.settle();
+        if let Some(image) = self.selected_image() {
+            self.finish(Outcome::Send(image), cx);
+        }
+    }
+
     /// A tool bar button was pressed.
     pub(crate) fn pressed(&mut self, press: Press, cx: &mut Context<Self>) {
         match press {
@@ -231,6 +251,7 @@ impl Overlay {
             Press::Copy => self.copy(cx),
             Press::Save => self.save(cx),
             Press::Pin => self.pin(cx),
+            Press::Send => self.send(cx),
             Press::Run(action) => self.run(action, cx),
             Press::Later => self.note = Some("下一版本提供".into()),
         }
@@ -378,6 +399,7 @@ impl Overlay {
             ("s", true) => self.save(cx),
             ("p", true) => self.pin(cx),
             ("a", true) if self.pick_all() => {}
+            ("d", true) if crate::can_send(cx) => self.send(cx),
             ("a", true) => self.selection.select_all(),
             ("s", false) => self.selection.reset(),
             ("k", false) => {

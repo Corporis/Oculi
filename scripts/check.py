@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # Logic crates and plugins never pull in a UI toolkit.
 PLUGINS = [f"oculi-plugin-{d.parent.name}" for d in sorted(ROOT.glob("plugins/*/Cargo.toml"))]
-NO_GPUI = ["oculi-core", "oculi-capture", "oculi-render", "oculi-plugin", "oculi-models", *PLUGINS]
+NO_GPUI = ["oculi-core", "oculi-capture", "oculi-render", "oculi-plugin", "oculi-models", "oculi-send", *PLUGINS]
 
 # The one file that names plugins: adding one changes nothing else in Oculi.
 BUILTINS = ROOT / "app/src/builtins.rs"
@@ -55,6 +55,11 @@ def boundaries():
         if source != BUILTINS and re.search(r"\boculi_plugin_\w", source.read_text()):
             print(f"✗ {source.relative_to(ROOT)} names a plugin; only {BUILTINS.relative_to(ROOT)} may")
             ok = False
+    # Cerebri is reached through its public API only.
+    lock = (ROOT / "Cargo.lock").read_text()
+    if 'name = "cerebri' in lock:
+        print("✗ Oculi depends on a Cerebri crate")
+        ok = False
     print("── boundaries:", "ok" if ok else "FAILED")
     return ok
 

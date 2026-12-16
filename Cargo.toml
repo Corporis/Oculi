@@ -20,6 +20,7 @@ oculi-plugin = { path = "crates/oculi-plugin" }
 oculi-models = { path = "crates/oculi-models" }
 oculi-plugin-ocr = { path = "plugins/ocr" }
 oculi-render = { path = "crates/oculi-render" }
+oculi-send = { path = "crates/oculi-send" }
 # Design tokens are Cordis's, shared rather than copied (Corporis design language).
 cordis-ui = { git = "https://github.com/Corporis/Cordis", branch = "master" }
 # Same GPUI tag as Cordis, so the two never build two copies.

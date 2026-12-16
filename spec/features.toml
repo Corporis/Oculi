@@ -223,3 +223,28 @@ id = "OCR-MODEL-001"
 title = "PP-OCRv6 small on request: size shown first, progress, cancel, SHA-256, delete; in Settings only, and used from the next reading on"
 status = "done"
 evidence = "oculi-models tests, settings::tests::a_model_is_downloaded_cancelled_and_deleted_here, a_failed_download_can_be_tried_again"
+
+[[feature]]
+id = "SEND-001"
+title = "Send finished captures to a destination that speaks the Cerebri API; nothing shows until one is connected"
+status = "done"
+evidence = "oculi-send tests/queue.rs"
+
+[[feature]]
+id = "SEND-002"
+title = "Captures wait on disk while the destination is away, then arrive once; they can be retried, exported or discarded"
+status = "done"
+evidence = "queue.rs::a_capture_waits_for_the_destination_and_arrives_once, ::the_queue_survives_a_restart_and_keeps_its_keys"
+
+[[feature]]
+id = "SEND-003"
+title = "⌘D or the bookmark button sends on purpose, from a capture or a pin"
+status = "partial"
+evidence = "overlay::tests::captures_are_sent_only_with_a_destination_and_text_never_stands_in_the_way"
+note = "The key is tested; not yet tried by hand on screen."
+
+[[feature]]
+id = "SEND-004"
+title = "App and window names are sent only when turned on; the token is in the Keychain"
+status = "done"
+evidence = "queue.rs::the_request_has_the_published_shape"

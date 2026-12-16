@@ -18,6 +18,7 @@ oculi-plugin = { workspace = true }
 oculi-plugin-ocr = { workspace = true }
 oculi-models = { workspace = true }
 oculi-render = { workspace = true }
+oculi-send = { workspace = true }
 gpui = { workspace = true }
 gpui_platform = { workspace = true, features = ["font-kit"] }
 image = { workspace = true }

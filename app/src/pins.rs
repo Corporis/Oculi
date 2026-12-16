@@ -121,6 +121,7 @@ fn on_event(id: u64, event: PinEvent, cx: &mut App) {
                 handle(id, cx).and_then(|h| h.read(cx).ok().map(|v| v.pin().scale)).unwrap_or(1.0);
             crate::save(crate::styled(image, scale, cx), cx);
         }
+        PinEvent::Send(image) => crate::send::explicit(&image, chrono::Local::now(), None, cx),
         PinEvent::ToggleSelected => {
             if let Some(h) = handle(id, cx) {
                 let _ = h.update(cx, |v, _, cx| {
@@ -182,6 +183,7 @@ fn show_menu(id: u64, cx: &mut App) {
     let Ok(view) = h.read(cx) else { return };
     let pin = view.pin().clone();
     let batch = targets(id, cx).len();
+    let can_send = cx.global::<oculi_ui::CanSend>().0;
     let menu = Menu::new();
     let opacity = Submenu::with_items(
         format!("不透明度  {:.0}%", pin.opacity * 100.0),
@@ -202,9 +204,11 @@ fn show_menu(id: u64, cx: &mut App) {
         if batch > 1 { format!("关闭选中的 {batch} 张贴图") } else { "关闭  Esc".into() };
     let built = (|| -> Result<(), tray_icon::menu::Error> {
         let (opacity, turn) = (opacity?, turn?);
+        menu.append_items(&[&item(id, "copy", "复制  ⌘C"), &item(id, "save", "另存为…  ⌘S")])?;
+        if can_send {
+            menu.append(&item(id, "send", "存到 Cerebri  ⌘D"))?;
+        }
         menu.append_items(&[
-            &item(id, "copy", "复制  ⌘C"),
-            &item(id, "save", "另存为…  ⌘S"),
             &PredefinedMenuItem::separator(),
             &item(id, "annotate", "标注  Space"),
             &item(id, "crop", "裁剪"),
@@ -244,6 +248,7 @@ pub fn menu_chosen(menu_id: &str, cx: &mut App) {
     let action = match name {
         "copy" => PinAction::Copy,
         "save" => PinAction::Save,
+        "send" => PinAction::Send,
         "annotate" => PinAction::Annotate,
         "crop" => PinAction::Crop,
         "uncrop" => PinAction::Uncrop,

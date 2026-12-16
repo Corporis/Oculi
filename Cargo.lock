@@ -4625,6 +4625,7 @@ dependencies = [
  "oculi-plugin",
  "oculi-plugin-ocr",
  "oculi-render",
+ "oculi-send",
  "oculi-ui",
  "raw-window-handle",
  "serde_json",
@@ -4686,6 +4687,21 @@ dependencies = [
  "image",
  "oculi-core",
  "tiny-skia",
+]
+
+[[package]]
+name = "oculi-send"
+version = "0.1.0"
+dependencies = [
+ "security-framework",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "ureq",
+ "uuid",
 ]
 
 [[package]]

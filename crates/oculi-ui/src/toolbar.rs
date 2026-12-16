@@ -41,6 +41,7 @@ pub const SLOTS: &[Slot] = slots!(
     "translate": "屏幕翻译",
     "copy": "复制  ⌘C",
     "save": "保存  ⌘S",
+    "bookmark": "存到 Cerebri  ⌘D",
 );
 
 /// What pressing a place does.
@@ -50,6 +51,7 @@ pub enum Press {
     Copy,
     Save,
     Pin,
+    Send,
     Run(PluginAction),
     /// Nothing fills this place yet.
     Later,
@@ -61,6 +63,7 @@ pub fn press(id: &str, actions: &[PluginAction]) -> Press {
         "copy" => Press::Copy,
         "save" => Press::Save,
         "pin" => Press::Pin,
+        "bookmark" => Press::Send,
         _ => actions.iter().find(|a| a.action.id == id).map_or(Press::Later, |a| Press::Run(*a)),
     }
 }
@@ -86,6 +89,11 @@ pub fn left(x0: f32, x1: f32, view_width: f32) -> f32 {
     }
 }
 
+/// The places to show: the one for sending only with somewhere to send to.
+fn shown(can_send: bool) -> Vec<&'static Slot> {
+    SLOTS.iter().filter(|s| can_send || s.id != "bookmark").collect()
+}
+
 /// The bar, its bottom on the selection's `bottom`, as eSearch places it.
 pub fn bar(
     actions: &[PluginAction],
@@ -95,9 +103,10 @@ pub fn bar(
     pal: Palette,
     cx: &mut Context<Overlay>,
 ) -> Stateful<Div> {
-    let height = SLOTS.len() as f32 * theme::TOOL + PAD * 2.0;
+    let shown = shown(crate::can_send(cx));
+    let height = shown.len() as f32 * theme::TOOL + PAD * 2.0;
     let top = (bottom - height).clamp(4.0, (view_height - height - 4.0).max(4.0));
-    let buttons = SLOTS.iter().map(|slot| {
+    let buttons = shown.into_iter().map(|slot| {
         let press = press(slot.id, actions);
         let ready = press != Press::Later;
         let label = label(slot, press);
@@ -153,6 +162,12 @@ mod tests {
         assert_eq!(press("ocr", &[]), Press::Later);
         assert_eq!(press("qr", &[read]), Press::Later);
         assert_eq!(press("copy", &[read]), Press::Copy);
+    }
+
+    #[test]
+    fn sending_is_shown_only_with_a_destination() {
+        assert_eq!(shown(true).len(), SLOTS.len());
+        assert!(shown(false).iter().all(|s| press(s.id, &[]) != Press::Send));
     }
 
     #[test]
