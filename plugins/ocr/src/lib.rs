@@ -31,7 +31,7 @@ impl Plugin for Ocr {
     }
 
     fn actions(&self) -> &'static [Action] {
-        &[Action { id: OCR, label: "文字识别", on_enter: true, model: Some(&paddle::MODEL) }]
+        &[Action { id: OCR, label: "Read text", on_enter: true, model: Some(&paddle::MODEL) }]
     }
 
     fn run(&self, action: &str, image: &RgbaImage, models: &Models) -> Result<Output, Error> {
@@ -41,7 +41,9 @@ impl Plugin for Ocr {
         let (engine, lines) = match (models.installed(&paddle::MODEL), &self.system) {
             (Some(dir), _) => ("PP-OCRv6", paddle::read(&dir, image)?),
             (None, Some(system)) => (system.name, (system.read)(image).map_err(Error::Failed)?),
-            (None, None) => return Err(Error::Failed("请先在设置里下载识别模型".into())),
+            (None, None) => {
+                return Err(Error::Failed("Download the model in Settings first".into()));
+            }
         };
         Ok(Output::Text(Text::new(engine, lines)))
     }

@@ -37,17 +37,21 @@ fn yes() -> bool {
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum ConnectError {
-    #[error("剪贴板里没有连接信息。请先在 Cerebri 的 Settings 里点 Copy Connection。")]
+    #[error(
+        "The clipboard holds no connection. In Cerebri, open Settings and press Copy Connection."
+    )]
     NotAConnection,
-    #[error("这个地址不在本机，又没有加密（https），不能用来发送截图。")]
+    #[error(
+        "This address is not on this Mac and not encrypted (https), so captures cannot be sent to it."
+    )]
     NotSafe,
-    #[error("连不上这个地址。请确认 Cerebri 正在运行。")]
+    #[error("Nothing answers at this address. Check that Cerebri is running.")]
     Unreachable,
-    #[error("这个地址不支持 Oculi 使用的接口版本。")]
+    #[error("This address does not support the API version Oculi uses.")]
     WrongService,
-    #[error("令牌无效或已撤销。请在 Cerebri 里重新生成。")]
+    #[error("The token is wrong or revoked. Create a new one in Cerebri.")]
     Token,
-    #[error("无法保存连接：{0}")]
+    #[error("Could not save the connection: {0}")]
     Keep(String),
 }
 

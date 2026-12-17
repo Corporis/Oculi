@@ -56,12 +56,12 @@ pub fn reduce_transparency() -> bool {
     NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency()
 }
 
-/// A question with one action and 取消, in a process of its own so that no
+/// A question with one action and Cancel, in a process of its own so that no
 /// window of ours waits inside a modal loop. Blocks; call it off the main
 /// thread.
 pub fn ask(title: &str, text: &str, action: &str) -> bool {
     alert(
-        "display alert (item 1 of a) message (item 2 of a) buttons {\"取消\", item 3 of a} \
+        "display alert (item 1 of a) message (item 2 of a) buttons {\"Cancel\", item 3 of a} \
          default button 1 cancel button 1",
         &[title, text, action],
     )
@@ -69,7 +69,7 @@ pub fn ask(title: &str, text: &str, action: &str) -> bool {
 
 /// A message to read. Blocks as well.
 pub fn tell(title: &str, text: &str) {
-    alert("display alert (item 1 of a) message (item 2 of a) buttons {\"好\"}", &[title, text]);
+    alert("display alert (item 1 of a) message (item 2 of a) buttons {\"OK\"}", &[title, text]);
 }
 
 /// The texts travel as arguments, never as script.

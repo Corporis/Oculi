@@ -206,17 +206,16 @@ impl Overlay {
         let said: SharedString = match (&self.note, &reader.state) {
             (Some(note), _) => note.clone(),
             (None, State::Working) if self.host.preparing() && !installed => {
-                "首次使用，正在准备，可能要等一分钟…".into()
+                "Getting ready for the first time, up to a minute…".into()
             }
-            (None, State::Working) => format!("{}中…", reader.action.action.label).into(),
+            (None, State::Working) => format!("{}…", reader.action.action.label).into(),
             (None, State::Failed(why)) => why.clone().into(),
-            (None, State::Done(r)) if r.text().is_empty() => "没有识别到文字".into(),
-            (None, State::Done(r)) => format!("拖动选择文字 · {}", r.text().engine).into(),
+            (None, State::Done(r)) if r.text().is_empty() => "No text found".into(),
+            (None, State::Done(r)) => format!("Drag to select text · {}", r.text().engine).into(),
         };
-        let take = reader
-            .reading()
-            .filter(|r| !r.text().is_empty())
-            .map(|r| if r.picked().is_some() { "复制所选  Enter" } else { "复制全部  Enter" });
+        let take = reader.reading().filter(|r| !r.text().is_empty()).map(|r| {
+            if r.picked().is_some() { "Copy Selection  Enter" } else { "Copy All  Enter" }
+        });
         div()
             .id("strip")
             .h(px(STRIP))

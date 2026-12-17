@@ -10,7 +10,7 @@ use oculi_ui::{Host, SETTINGS_MIN_SIZE, SETTINGS_SIZE, Settings, SettingsInfo};
 
 use crate::platform;
 
-const TITLE: &str = "Oculi 设置";
+const TITLE: &str = "Oculi Settings";
 const LOGO: &[u8] = include_bytes!("../assets/AppIcon.icon/Assets/mark.png");
 
 struct Open(WindowHandle<Settings>);

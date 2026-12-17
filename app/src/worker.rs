@@ -13,7 +13,7 @@ use std::{
 use image::RgbaImage;
 use oculi_plugin::{Models, Output, Plugin};
 
-const BROKEN: &str = "识别进程意外退出，请重试";
+const BROKEN: &str = "Reading stopped unexpectedly. Try again";
 
 /// The process, killed when dropped.
 pub struct Worker(Child);

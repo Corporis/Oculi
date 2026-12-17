@@ -10,7 +10,7 @@ pub fn plugins() -> Vec<Box<dyn Plugin>> {
 
 #[cfg(target_os = "macos")]
 fn system_ocr() -> Option<System> {
-    Some(System { name: "系统识别", read: crate::platform::read_text })
+    Some(System { name: "macOS", read: crate::platform::read_text })
 }
 
 #[cfg(not(target_os = "macos"))]

@@ -41,7 +41,7 @@ const CHARACTERS: &str = "ppocrv6_dict.txt";
 pub const MODEL: Model = Model {
     id: "pp-ocrv6-small",
     label: "PP-OCRv6",
-    note: "比系统自带的识别更准，中文和日文尤其明显。不下载也能识别，用的是系统自带的。",
+    note: "More accurate than the recognition in macOS, most of all for Chinese and Japanese. Without it, Oculi uses the one in macOS.",
     files: &[
         file!(
             "pp-ocrv6_small_det.onnx",

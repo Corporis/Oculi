@@ -186,48 +186,48 @@ fn show_menu(id: u64, cx: &mut App) {
     let can_send = cx.global::<oculi_ui::CanSend>().0;
     let menu = Menu::new();
     let opacity = Submenu::with_items(
-        format!("不透明度  {:.0}%", pin.opacity * 100.0),
+        format!("Opacity  {:.0}%", pin.opacity * 100.0),
         true,
-        &[&item(id, "opacity+", "增加  ⌃+"), &item(id, "opacity-", "降低  ⌃−")],
+        &[&item(id, "opacity+", "Increase  ⌃+"), &item(id, "opacity-", "Decrease  ⌃−")],
     );
     let turn = Submenu::with_items(
-        "旋转与翻转",
+        "Rotate and Flip",
         true,
         &[
-            &item(id, "rotate-left", "向左旋转  1"),
-            &item(id, "rotate-right", "向右旋转  2"),
-            &item(id, "flip-h", "水平翻转  3"),
-            &item(id, "flip-v", "垂直翻转  4"),
+            &item(id, "rotate-left", "Rotate Left  1"),
+            &item(id, "rotate-right", "Rotate Right  2"),
+            &item(id, "flip-h", "Flip Horizontally  3"),
+            &item(id, "flip-v", "Flip Vertically  4"),
         ],
     );
     let close_label =
-        if batch > 1 { format!("关闭选中的 {batch} 张贴图") } else { "关闭  Esc".into() };
+        if batch > 1 { format!("Close {batch} Selected Pins") } else { "Close  Esc".into() };
     let built = (|| -> Result<(), tray_icon::menu::Error> {
         let (opacity, turn) = (opacity?, turn?);
-        menu.append_items(&[&item(id, "copy", "复制  ⌘C"), &item(id, "save", "另存为…  ⌘S")])?;
+        menu.append_items(&[&item(id, "copy", "Copy  ⌘C"), &item(id, "save", "Save As…  ⌘S")])?;
         if can_send {
-            menu.append(&item(id, "send", "存到 Cerebri  ⌘D"))?;
+            menu.append(&item(id, "send", "Save to Cerebri  ⌘D"))?;
         }
         menu.append_items(&[
             &PredefinedMenuItem::separator(),
-            &item(id, "annotate", "标注  Space"),
-            &item(id, "crop", "裁剪"),
+            &item(id, "annotate", "Mark Up  Space"),
+            &item(id, "crop", "Crop"),
         ])?;
         if pin.crop.is_some() {
-            menu.append(&item(id, "uncrop", "恢复原图"))?;
+            menu.append(&item(id, "uncrop", "Undo Crop"))?;
         }
         menu.append_items(&[
-            &check(id, "invert", "反色", pin.filter.invert),
-            &check(id, "gray", "灰度", pin.filter.gray),
+            &check(id, "invert", "Invert Colors", pin.filter.invert),
+            &check(id, "gray", "Grayscale", pin.filter.gray),
             &PredefinedMenuItem::separator(),
-            &check(id, "shadow", "阴影", pin.look.shadow),
-            &check(id, "passthrough", "鼠标穿透", pin.passthrough),
+            &check(id, "shadow", "Shadow", pin.look.shadow),
+            &check(id, "passthrough", "Click Through", pin.passthrough),
             &opacity,
             &turn,
-            &item(id, "zoom100", "缩放到 100%  0"),
-            &check(id, "thumbnail", "缩略图  双击", pin.thumbnail),
+            &item(id, "zoom100", "Zoom to 100%  0"),
+            &check(id, "thumbnail", "Thumbnail  Double Click", pin.thumbnail),
             &PredefinedMenuItem::separator(),
-            &item(id, "hide", "隐藏所有贴图  ⌥H"),
+            &item(id, "hide", "Hide All Pins  ⌥H"),
             &item(id, "close", &close_label),
         ])
     })();

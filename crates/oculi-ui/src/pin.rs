@@ -532,13 +532,13 @@ impl PinView {
             return None;
         }
         let mut all = vec![
-            ("icons/t-pen.svg", "标注  Space", PinAction::Annotate),
-            ("icons/copy.svg", "复制  ⌘C", PinAction::Copy),
-            ("icons/save.svg", "保存  ⌘S", PinAction::Save),
-            ("icons/close.svg", "关闭  Esc", PinAction::Close),
+            ("icons/t-pen.svg", "Mark up  Space", PinAction::Annotate),
+            ("icons/copy.svg", "Copy  ⌘C", PinAction::Copy),
+            ("icons/save.svg", "Save  ⌘S", PinAction::Save),
+            ("icons/close.svg", "Close  Esc", PinAction::Close),
         ];
         if crate::can_send(cx) {
-            all.insert(3, ("icons/bookmark.svg", "存到 Cerebri  ⌘D", PinAction::Send));
+            all.insert(3, ("icons/bookmark.svg", "Save to Cerebri  ⌘D", PinAction::Send));
         }
         let shown = if w >= all.len() as f32 * theme::TOOL + HOVER_BAR { all.len() } else { 1 };
         let buttons = all.into_iter().take(shown).map(|(icon, label, action)| {
@@ -654,7 +654,7 @@ impl Render for PinView {
         }
         if self.hint_until.is_some_and(|t| Instant::now() < t) {
             let text = format!(
-                "{:.0}%  ·  不透明度 {:.0}%",
+                "{:.0}%  ·  Opacity {:.0}%",
                 self.pin.zoom * 100.0,
                 self.pin.opacity * 100.0
             );

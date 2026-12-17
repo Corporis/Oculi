@@ -38,9 +38,9 @@ const PIN_HOTKEY_TITLE: &str = "⌥V";
 const HIDE_PINS_TITLE: &str = "⌥H";
 /// For Settings; the menu shows the same keys.
 const SHORTCUTS: &[(&str, &str)] = &[
-    ("截屏", HOTKEY_TITLE),
-    ("从剪贴板贴图", PIN_HOTKEY_TITLE),
-    ("隐藏/显示所有贴图", HIDE_PINS_TITLE),
+    ("Capture", HOTKEY_TITLE),
+    ("Pin from clipboard", PIN_HOTKEY_TITLE),
+    ("Hide or show all pins", HIDE_PINS_TITLE),
 ];
 
 enum Command {
@@ -201,18 +201,24 @@ fn tray(
     let item = |id: &str, label: String| MenuItem::with_id(id, label, true, None);
     let menu = Menu::new();
     menu.append_items(&[
-        &item("capture", format!("截屏\t{HOTKEY_TITLE}")),
-        &item("pin-clipboard", format!("从剪贴板贴图\t{PIN_HOTKEY_TITLE}")),
+        &item("capture", format!("Capture\t{HOTKEY_TITLE}")),
+        &item("pin-clipboard", format!("Pin from Clipboard\t{PIN_HOTKEY_TITLE}")),
         &PredefinedMenuItem::separator(),
-        &item("toggle-pins", format!("隐藏/显示所有贴图\t{HIDE_PINS_TITLE}")),
-        &item("release-passthrough", "取消所有贴图的鼠标穿透".into()),
-        &item("close-pins", "关闭所有贴图".into()),
+        &item("toggle-pins", format!("Hide or Show All Pins\t{HIDE_PINS_TITLE}")),
+        &item("release-passthrough", "Stop Click Through on All Pins".into()),
+        &item("close-pins", "Close All Pins".into()),
         &PredefinedMenuItem::separator(),
-        &CheckMenuItem::with_id("export-style", "复制和保存时带圆角与阴影", true, false, None),
+        &CheckMenuItem::with_id(
+            "export-style",
+            "Copy and Save with Rounded Corners and Shadow",
+            true,
+            false,
+            None,
+        ),
         send::menu(cx),
         &PredefinedMenuItem::separator(),
-        &item("settings", "设置…".into()),
-        &item("quit", "退出 Oculi".into()),
+        &item("settings", "Settings…".into()),
+        &item("quit", "Quit Oculi".into()),
     ])?;
     MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event: MenuEvent| {
         let command = match event.id.as_ref() {

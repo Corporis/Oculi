@@ -114,7 +114,7 @@ captures and finds them again by the text in them. Oculi does not need it, and
 shows nothing of it in a capture until you connect the two:
 
 1. In Cerebri, open Settings, create a token for Oculi and press **Copy Connection**.
-2. In Oculi's menu, choose **Cerebri › 用剪贴板里的连接信息连接**.
+2. In Oculi's menu, choose **Cerebri › Connect from Clipboard**.
 
 From then on every capture you copy, save or pin is also sent to Cerebri, into
 the folder of its day. You can turn that off and send single captures with ⌘D.

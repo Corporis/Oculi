@@ -138,19 +138,19 @@ impl Tool {
 
     pub fn label(self) -> &'static str {
         match self {
-            Tool::Select => "选择",
-            Tool::Rect => "矩形",
-            Tool::Ellipse => "椭圆",
-            Tool::Line => "直线",
-            Tool::Arrow => "箭头",
-            Tool::Pen => "画笔",
-            Tool::Marker => "荧光笔",
-            Tool::Mosaic => "马赛克",
-            Tool::Blur => "模糊",
-            Tool::Text => "文字",
-            Tool::Number => "序号",
-            Tool::Magnifier => "放大镜",
-            Tool::Eraser => "橡皮擦",
+            Tool::Select => "Select",
+            Tool::Rect => "Rectangle",
+            Tool::Ellipse => "Ellipse",
+            Tool::Line => "Line",
+            Tool::Arrow => "Arrow",
+            Tool::Pen => "Pen",
+            Tool::Marker => "Highlighter",
+            Tool::Mosaic => "Pixelate",
+            Tool::Blur => "Blur",
+            Tool::Text => "Text",
+            Tool::Number => "Number",
+            Tool::Magnifier => "Magnifier",
+            Tool::Eraser => "Eraser",
         }
     }
 

@@ -91,7 +91,7 @@ impl Host for Plugins {
             Ok(started) => started,
             Err(error) => {
                 tracing::error!(%error, plugin, "cannot start a plugin");
-                return Task::ready(Err("无法启动识别进程".into()));
+                return Task::ready(Err("Could not start reading".into()));
             }
         };
         let started = Instant::now();
@@ -155,9 +155,9 @@ impl Host for Plugins {
 
 fn said(error: &Error) -> &'static str {
     match error {
-        Error::Cancelled => "已取消下载",
-        Error::Unreachable { .. } => "下载失败，请检查网络",
-        Error::Damaged(_) => "下载的文件校验不通过",
-        Error::Disk(_) => "无法写入磁盘",
+        Error::Cancelled => "Download cancelled",
+        Error::Unreachable { .. } => "Download failed. Check the network",
+        Error::Damaged(_) => "The downloaded file is damaged",
+        Error::Disk(_) => "Could not write to disk",
     }
 }

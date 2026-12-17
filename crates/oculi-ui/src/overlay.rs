@@ -253,7 +253,7 @@ impl Overlay {
             Press::Pin => self.pin(cx),
             Press::Send => self.send(cx),
             Press::Run(action) => self.run(action, cx),
-            Press::Later => self.note = Some("下一版本提供".into()),
+            Press::Later => self.note = Some("Coming in a later version".into()),
         }
         cx.notify();
     }
@@ -265,7 +265,7 @@ impl Overlay {
 
     fn copy_text(&mut self, text: String, cx: &mut Context<Self>) {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
-        self.note = Some("已复制".into());
+        self.note = Some("Copied".into());
         cx.notify();
     }
 
@@ -781,7 +781,7 @@ impl Overlay {
         let ratio = self.selection.ratio();
         let label: SharedString = match ratio {
             Some((w, h)) => format!("{w}:{h}").into(),
-            None => "自由".into(),
+            None => "Free".into(),
         };
         div()
             .id("ratio")
@@ -791,7 +791,7 @@ impl Overlay {
             .when(ratio.is_some(), |d| d.text_color(pal.accent))
             .hover(|d| d.bg(pal.hover))
             .cursor(CursorStyle::PointingHand)
-            .tooltip(move |_, cx| tip("长宽比（点击切换）".into(), pal, cx))
+            .tooltip(move |_, cx| tip("Aspect ratio (click to change)".into(), pal, cx))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |this, _, _, cx| {
                 let i = RATIOS.iter().position(|r| *r == ratio).unwrap_or(0);

@@ -336,7 +336,7 @@ pub fn edit_bar<V: 'static>(
     }
     row.child(divider(pal))
         .child(
-            icon_button("undo", "icons/undo.svg", "撤销  ⌘Z", false, ann.doc.can_undo(), pal)
+            icon_button("undo", "icons/undo.svg", "Undo  ⌘Z", false, ann.doc.can_undo(), pal)
                 .on_click(cx.listener(move |v, _, _, cx| {
                     let a = get(v);
                     a.settle();
@@ -346,7 +346,7 @@ pub fn edit_bar<V: 'static>(
                 })),
         )
         .child(
-            icon_button("redo", "icons/redo.svg", "重做  ⇧⌘Z", false, ann.doc.can_redo(), pal)
+            icon_button("redo", "icons/redo.svg", "Redo  ⇧⌘Z", false, ann.doc.can_redo(), pal)
                 .on_click(cx.listener(move |v, _, _, cx| {
                     let a = get(v);
                     a.doc.redo();
@@ -355,7 +355,7 @@ pub fn edit_bar<V: 'static>(
                 })),
         )
         .child(divider(pal))
-        .child(icon_button("done", "icons/done.svg", "完成标注  Esc", false, true, pal).on_click(
+        .child(icon_button("done", "icons/done.svg", "Finish  Esc", false, true, pal).on_click(
             cx.listener(move |v, _, window, cx| {
                 get(v).settle();
                 done(v, window, cx);
@@ -410,7 +410,7 @@ pub fn property_bar<V: 'static>(
     if uses.width {
         for (i, w) in WIDTHS.into_iter().enumerate() {
             let on = (style.width - w).abs() < 0.01;
-            let label = ["细", "中", "粗"][i];
+            let label = ["Thin", "Medium", "Thick"][i];
             row = row.child(
                 div()
                     .id(SharedString::from(format!("w{i}")))
@@ -439,9 +439,9 @@ pub fn property_bar<V: 'static>(
     if uses.fill {
         row = row.child(divider(pal));
         for (f, icon, label) in [
-            (Fill::None, "icons/fill-none.svg", "无填充"),
-            (Fill::Solid, "icons/fill-solid.svg", "实心填充"),
-            (Fill::Translucent, "icons/fill-half.svg", "半透明填充"),
+            (Fill::None, "icons/fill-none.svg", "No fill"),
+            (Fill::Solid, "icons/fill-solid.svg", "Solid fill"),
+            (Fill::Translucent, "icons/fill-half.svg", "Translucent fill"),
         ] {
             row = row.child(
                 icon_button(format!("fill-{label}"), icon, label, style.fill == f, true, pal)
@@ -454,7 +454,7 @@ pub fn property_bar<V: 'static>(
     }
     if uses.dash {
         let on = style.dashed;
-        row = row.child(icon_button("dash", "icons/dash.svg", "虚线", on, true, pal).on_click(
+        row = row.child(icon_button("dash", "icons/dash.svg", "Dashed", on, true, pal).on_click(
             cx.listener(move |v, _, _, cx| {
                 get(v).restyle(|s| s.dashed = !on);
                 cx.notify();
@@ -482,7 +482,7 @@ pub fn property_bar<V: 'static>(
                         get(v).restyle(|s| s.font_size = size);
                         cx.notify();
                     }))
-                    .child(["小", "中", "大"][i]),
+                    .child(["S", "M", "L"][i]),
             );
         }
     }

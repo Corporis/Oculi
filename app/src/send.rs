@@ -90,13 +90,13 @@ fn status(cx: &App) -> Status {
 
 fn status_line(status: &Status) -> String {
     let mut line = match (&status.state, status.waiting) {
-        (State::Refused, n) => format!("令牌已失效，{n} 张在等待，请重新连接"),
-        (State::Offline, n) => format!("Cerebri 没有运行，{n} 张在等待"),
-        (State::Ready, 0) => "已连接".to_string(),
-        (State::Ready, n) => format!("正在发送 {n} 张"),
+        (State::Refused, n) => format!("Token no longer works, {n} waiting. Connect again"),
+        (State::Offline, n) => format!("Cerebri is not running, {n} waiting"),
+        (State::Ready, 0) => "Connected".to_string(),
+        (State::Ready, n) => format!("Sending {n}"),
     };
     if status.set_aside > 0 {
-        line.push_str(&format!("，{} 张未被接收", status.set_aside));
+        line.push_str(&format!(" ({} not accepted)", status.set_aside));
     }
     line
 }
@@ -119,22 +119,22 @@ fn refresh(cx: &mut App) {
             menu.append_items(&[
                 &MenuItem::new(status_line(&status), false, None),
                 &PredefinedMenuItem::separator(),
-                &check("automatic", "自动保存每次截图", settings.automatic),
-                &check("window-names", "附带应用名和窗口标题", settings.window_names),
+                &check("automatic", "Save Every Capture", settings.automatic),
+                &check("window-names", "Include App and Window Names", settings.window_names),
                 &PredefinedMenuItem::separator(),
             ])?;
         }
         if left > 0 {
             menu.append_items(&[
-                &item("retry", "立即重试"),
-                &item("export", "导出等待中的截图…"),
-                &item("discard", "清空等待中的截图…"),
+                &item("retry", "Try Again Now"),
+                &item("export", "Export Waiting Captures…"),
+                &item("discard", "Discard Waiting Captures…"),
                 &PredefinedMenuItem::separator(),
             ])?;
         }
-        menu.append(&item("connect", "用剪贴板里的连接信息连接"))?;
+        menu.append(&item("connect", "Connect from Clipboard"))?;
         if connected {
-            menu.append(&item("disconnect", "断开"))?;
+            menu.append(&item("disconnect", "Disconnect"))?;
         }
         Ok(())
     })();
@@ -183,7 +183,7 @@ fn connect(cx: &mut App) {
     let done = cx.background_spawn(async move {
         let connected = Connection::parse(&text).and_then(|to| store.connect(&to));
         if let Err(error) = &connected {
-            platform::tell("没有连接上 Cerebri", &error.to_string());
+            platform::tell("Could not connect to Cerebri", &error.to_string());
         }
         connected
     });
@@ -198,7 +198,7 @@ fn connect(cx: &mut App) {
                     outbox.retry();
                 }
                 refresh(cx);
-                note("已连接，之后的截图会自动保存", cx);
+                note("Connected. New captures are saved by themselves", cx);
             });
         }
     })
@@ -212,14 +212,14 @@ fn export(cx: &mut App) {
         files: false,
         directories: true,
         multiple: false,
-        prompt: Some("导出到这里".into()),
+        prompt: Some("Export Here".into()),
     });
     cx.spawn(async move |cx| {
         let Ok(Ok(Some(folders))) = chosen.await else { return };
         let Some(folder) = folders.into_iter().next() else { return };
         cx.background_spawn(async move {
             if let Err(error) = outbox.export(&folder) {
-                platform::tell("没有全部导出", &error.to_string());
+                platform::tell("Not everything was exported", &error.to_string());
             }
         })
         .await;
@@ -233,9 +233,9 @@ fn discard(cx: &mut App) {
     let n = left.waiting + left.set_aside;
     let done = cx.background_spawn(async move {
         if platform::ask(
-            &format!("清空等待中的 {n} 张截图？"),
-            "它们还没有存进 Cerebri，清空后无法恢复。",
-            "清空",
+            &format!("Discard the captures that are waiting ({n})?"),
+            "They are not in Cerebri yet. This cannot be undone.",
+            "Discard",
         ) {
             outbox.discard();
         }
@@ -276,7 +276,7 @@ fn send(image: &RgbaImage, intent: Intent, at: Time, window: Option<WindowArea>,
             Ok(outbox) => outbox,
             Err(error) => {
                 tracing::error!(%error, "cannot queue the capture");
-                cx.update(|cx| note("没有保存到 Cerebri：磁盘写入失败", cx));
+                cx.update(|cx| note("Not saved to Cerebri: could not write to disk", cx));
                 return;
             }
         };
@@ -284,12 +284,12 @@ fn send(image: &RgbaImage, intent: Intent, at: Time, window: Option<WindowArea>,
             // Long enough for a service on this machine to answer.
             cx.background_executor().timer(std::time::Duration::from_millis(500)).await;
             let text = match outbox.status() {
-                Status { state: State::Refused, .. } => "已排队，请重新连接 Cerebri",
+                Status { state: State::Refused, .. } => "Waiting. Connect Oculi to Cerebri again",
                 Status { waiting: 0, set_aside, .. } if set_aside <= refused_before => {
-                    "已保存到 Cerebri"
+                    "Saved to Cerebri"
                 }
-                Status { waiting: 0, .. } => "Cerebri 没有接收，截图仍保留在队列里",
-                _ => "已排队，Cerebri 打开后自动发送",
+                Status { waiting: 0, .. } => "Cerebri did not accept it. Oculi still keeps it",
+                _ => "Waiting. Sent once Cerebri is open",
             };
             cx.update(|cx| note(text, cx));
         }
@@ -335,8 +335,11 @@ mod tests {
     #[test]
     fn the_status_line_says_what_waits_and_why() {
         let line = |state, waiting, set_aside| status_line(&Status { state, waiting, set_aside });
-        assert_eq!(line(State::Ready, 0, 0), "已连接");
-        assert_eq!(line(State::Offline, 3, 0), "Cerebri 没有运行，3 张在等待");
-        assert_eq!(line(State::Refused, 1, 2), "令牌已失效，1 张在等待，请重新连接，2 张未被接收");
+        assert_eq!(line(State::Ready, 0, 0), "Connected");
+        assert_eq!(line(State::Offline, 3, 0), "Cerebri is not running, 3 waiting");
+        assert_eq!(
+            line(State::Refused, 1, 2),
+            "Token no longer works, 1 waiting. Connect again (2 not accepted)"
+        );
     }
 }

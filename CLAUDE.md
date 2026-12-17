@@ -19,6 +19,7 @@ Corporis design language (`cordis-ui` tokens).
 - `spec/` — feature IDs, parity, shortcuts, unresolved questions.
 
 ## Rules
+- Interface text is English: Title Case in menus and buttons, sentence case elsewhere.
 - `python3 scripts/check.py` passes before every commit (`prek install`, once per clone; CI runs the same hooks).
 - GPUI stays on zed tag v1.32.0, the same as Cordis.
 - Recognition and other work on the pixels is a plugin. `app/src/builtins.rs` is the

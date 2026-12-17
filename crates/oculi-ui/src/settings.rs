@@ -59,9 +59,9 @@ impl Section {
     /// Its selector in tests, its title and its icon.
     fn parts(self) -> (&'static str, &'static str, &'static str) {
         match self {
-            Self::General => ("general", "通用", "icons/gear.svg"),
-            Self::Models => ("models", "识别模型", "icons/ocr.svg"),
-            Self::About => ("about", "关于", "icons/info.svg"),
+            Self::General => ("general", "General", "icons/gear.svg"),
+            Self::Models => ("models", "Models", "icons/ocr.svg"),
+            Self::About => ("about", "About", "icons/info.svg"),
         }
     }
 }
@@ -209,7 +209,7 @@ impl Settings {
                     .pb(px(16.0))
                     .text_size(px(FOOTNOTE))
                     .text_color(theme.secondary)
-                    .child(format!("版本 {}", self.info.version)),
+                    .child(format!("Version {}", self.info.version)),
             )
             .into_any_element()
     }

@@ -10,7 +10,7 @@ use crate::theme::{self, Palette};
 pub struct Note(pub SharedString);
 
 impl Note {
-    pub const SIZE: (f32, f32) = (300.0, 36.0);
+    pub const SIZE: (f32, f32) = (360.0, 36.0);
 }
 
 impl Render for Note {

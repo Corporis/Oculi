@@ -28,20 +28,20 @@ macro_rules! slots {
 }
 
 pub const SLOTS: &[Slot] = slots!(
-    "close": "关闭  Esc",
-    "screens": "切换屏幕",
-    "ocr": "文字识别",
-    "search": "以图搜图",
-    "qr": "识别二维码",
-    "open": "其他应用打开",
-    "pin": "贴图  ⌘P",
-    "pinlive": "实时贴图",
-    "record": "录屏",
-    "long": "长截屏",
-    "translate": "屏幕翻译",
-    "copy": "复制  ⌘C",
-    "save": "保存  ⌘S",
-    "bookmark": "存到 Cerebri  ⌘D",
+    "close": "Close  Esc",
+    "screens": "Switch display",
+    "ocr": "Read text",
+    "search": "Search by image",
+    "qr": "Read QR code",
+    "open": "Open in another app",
+    "pin": "Pin  ⌘P",
+    "pinlive": "Live pin",
+    "record": "Record screen",
+    "long": "Scrolling capture",
+    "translate": "Translate screen",
+    "copy": "Copy  ⌘C",
+    "save": "Save  ⌘S",
+    "bookmark": "Save to Cerebri  ⌘D",
 );
 
 /// What pressing a place does.
@@ -72,7 +72,7 @@ fn label(slot: &Slot, press: Press) -> SharedString {
     match press {
         Press::Run(a) if a.action.on_enter => format!("{}  Enter", a.action.label).into(),
         Press::Run(a) => a.action.label.into(),
-        Press::Later => format!("{}（下一版本）", slot.label).into(),
+        Press::Later => format!("{} (coming later)", slot.label).into(),
         _ => slot.label.into(),
     }
 }
