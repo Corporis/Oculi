@@ -7,6 +7,7 @@ license.workspace = true
 description = "Send captures to a place that speaks the Cerebri API, through a queue on disk. No UI toolkit."
 
 [dependencies]
+oculi-core = { workspace = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

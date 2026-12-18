@@ -22,10 +22,12 @@
   signature is ad hoc and macOS asks again after each build. A release needs a Developer ID.
 - **Polyline.** The line tool draws straight lines; corners (`add_corner`) are
   in the model but not bound to a gesture yet.
-- **Permissions for sources.** A browser's address needs Automation for each
-  browser, a reader's file needs Accessibility. Both are asked for only when
-  "record where captures come from" is turned on, and, like Screen Recording,
-  survive a rebuild only with a stable signature.
+- **Permissions for sources.** A browser's address and a reader's file need
+  Automation, which macOS asks for once per app. Oculi asks the apps that are
+  running when Record Where Captures Come From is turned on, so the prompt does
+  not come over a capture; an app started later asks at its first capture, and
+  that capture goes without its address. Like Screen Recording, the answer
+  survives a rebuild only with a stable signature.
 - **Sources: decided, off by default** (2026-12-18). Recording them follows
   SEND-004: off until the user turns it on, for the pasteboard as for sending.
 - **Current page in Preview and Zotero.** Neither tells another app which page

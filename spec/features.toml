@@ -248,6 +248,7 @@ id = "SEND-004"
 title = "App and window names are sent only when turned on; the token is in the Keychain"
 status = "done"
 evidence = "queue.rs::the_request_has_the_published_shape"
+note = "Turned on with Record Where Captures Come From (SOURCE-001), which took over Include App and Window Names."
 
 # Where a capture comes from: Oculi records what it sees at capture and never
 # guesses; Cerebri works out the rest. Shape: NewSource in Cerebri's
@@ -256,26 +257,28 @@ evidence = "queue.rs::the_request_has_the_published_shape"
 [[feature]]
 id = "SOURCE-001"
 title = "When turned on, a capture records the app and title of the window under the selection, and a browser's address if its front tab is that window"
-status = "todo"
-note = "observed_by window_list and app_script. An address from a tab that is not the captured window is left out."
+status = "partial"
+evidence = "oculi-core source::tests"
+note = "Record Where Captures Come From, in the menu bar menu, off by default. Browsers (Safari, Chrome, Edge, Brave, Arc, Vivaldi, Chromium) are asked through AppleScript when the screen freezes; an answer about another window is left out. Not yet tried by hand."
 
 [[feature]]
 id = "SOURCE-002"
 title = "From a PDF reader, the file through accessibility, and the page where the reader's scripting gives it"
-status = "todo"
-note = "AXDocument; the page from Skim. Preview and Zotero give none (unresolved.md)."
+status = "partial"
+evidence = "oculi-core source::tests::a_reader_gives_its_file_and_page"
+note = "Skim (file and page) and Preview (file) through AppleScript. Readers without scripting, through accessibility, are still to do; Zotero gives none (unresolved.md)."
 
 [[feature]]
 id = "SOURCE-003"
 title = "Copying puts dev.corporis.source beside the PNG, so Hepatis keeps where it came from"
-status = "todo"
-note = "gpui's ClipboardItem cannot write other types: app/src/platform/mac.rs."
+status = "partial"
+note = "platform::copy_png_with, with NewSource as JSON. Not yet tried by hand."
 
 [[feature]]
 id = "SOURCE-004"
 title = "Sending to Cerebri carries the same source: document, page and observed_by beside app and window"
-status = "todo"
-note = "The fixture has the new fields; oculi-send's Source does not yet."
+status = "done"
+evidence = "queue.rs::the_request_has_the_published_shape"
 
 [[feature]]
 id = "SOURCE-005"

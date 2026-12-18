@@ -212,3 +212,18 @@ pub fn set_visible(window: &impl HasWindowHandle, on: bool) {
         }
     }
 }
+
+// The pasteboard, for what GPUI cannot put on it.
+
+/// Puts a PNG on the general pasteboard with one more type beside it, such as
+/// `dev.corporis.source`. False if the pasteboard refused either.
+pub fn copy_png_with(png: &[u8], kind: &str, data: &[u8]) -> bool {
+    use objc2_app_kit::NSPasteboard;
+    use objc2_foundation::NSData;
+    let board = NSPasteboard::generalPasteboard();
+    board.clearContents();
+    let image =
+        board.setData_forType(Some(&NSData::with_bytes(png)), &NSString::from_str("public.png"));
+    let extra = board.setData_forType(Some(&NSData::with_bytes(data)), &NSString::from_str(kind));
+    image && extra
+}

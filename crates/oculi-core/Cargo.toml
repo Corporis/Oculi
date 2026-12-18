@@ -4,9 +4,14 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "Capture logic with no UI toolkit: selection state machine, size-bar arithmetic, colour formats, file names."
+description = "Capture logic with no UI toolkit: selection state machine, size-bar arithmetic, colour formats, file names, where a capture comes from."
 
 [dependencies]
+# Only for the source a capture carries, in the shape Cerebri reads.
+serde = { workspace = true }
+
+[dev-dependencies]
+serde_json = "1"
 
 [lints]
 workspace = true

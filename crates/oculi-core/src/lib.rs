@@ -11,6 +11,7 @@ pub mod geom;
 pub mod naming;
 pub mod pin;
 pub mod selection;
+pub mod source;
 
 pub use geom::{Point, Rect, Size};
 pub use selection::{Handle, Selection};

@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
 use crate::Connection;
+use oculi_core::source::Seen;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -32,9 +33,9 @@ pub struct Source {
     /// RFC 3339 with the offset of the place it was taken.
     pub captured_at: String,
     pub intent: Intent,
-    /// This and the next only when the user turned them on.
-    pub application: Option<String>,
-    pub window_title: Option<String>,
+    /// Where it came from, only when the user turned that on.
+    #[serde(flatten)]
+    pub seen: Seen,
 }
 
 /// What to do with a capture after trying to send it.

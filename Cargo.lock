@@ -4628,6 +4628,7 @@ dependencies = [
  "oculi-send",
  "oculi-ui",
  "raw-window-handle",
+ "serde",
  "serde_json",
  "tracing",
  "tracing-subscriber",
@@ -4648,6 +4649,10 @@ dependencies = [
 [[package]]
 name = "oculi-core"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "oculi-models"
@@ -4693,6 +4698,7 @@ dependencies = [
 name = "oculi-send"
 version = "0.1.0"
 dependencies = [
+ "oculi-core",
  "security-framework",
  "serde",
  "serde_json",

@@ -7,6 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use oculi_core::source::{self, How, ObservedBy};
 use oculi_send::{ConnectError, Connection, Intent, Item, Outbox, State, Status};
 
 const SAVED: &str = include_str!("fixtures/saved.json");
@@ -111,7 +112,19 @@ fn the_request_has_the_published_shape() {
     let connection = to(&listener);
     let seen = serve(listener, vec![(201, SAVED)]);
     let outbox = Outbox::open(folder.path(), move || Some(connection.clone()), |_| {}).unwrap();
-    let window = Some(("Safari".to_string(), "标题".repeat(800)));
+    let window = Some(source::Seen {
+        application: Some("Safari".to_string()),
+        window_title: Some("标题".repeat(800)),
+        url: Some("https://example.org/paper".into()),
+        document: Some(format!("file:///{}", "a".repeat(8000))),
+        page: Some(3),
+        observed_by: ObservedBy {
+            url: Some(How::AppScript),
+            document: Some(How::AppScript),
+            page: Some(How::AppScript),
+            ..ObservedBy::default()
+        },
+    });
     outbox.add(b"test", AT.into(), Intent::Explicit, None).unwrap();
     until(&outbox, status(State::Ready, 0, 0));
     outbox.add(b"test", AT.into(), Intent::Explicit, window).unwrap();
@@ -129,9 +142,15 @@ fn the_request_has_the_published_shape() {
         assert_eq!(sent["source"][key], sample["source"][key], "{key}");
     }
     assert_ne!(sent["idempotency_key"], sample["idempotency_key"]);
-    let named = item(&seen[1]).source;
+    let named = item(&seen[1]).source.seen;
     assert_eq!(named.application.as_deref(), Some("Safari"));
     assert_eq!(named.window_title.unwrap().chars().count(), 1000);
+    assert_eq!(
+        (named.url.as_deref(), named.observed_by.url),
+        (Some("https://example.org/paper"), Some(How::AppScript))
+    );
+    // Too long for Cerebri: the file and its page go, the rest stays.
+    assert_eq!((named.document, named.page, named.observed_by.page), (None, None, None));
 }
 
 #[test]

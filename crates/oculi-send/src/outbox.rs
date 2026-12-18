@@ -10,6 +10,8 @@ use std::{
 
 use sha2::{Digest, Sha256};
 
+use oculi_core::source::Seen;
+
 use crate::{Connection, Intent, Item, Source, Verdict, wire};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -81,13 +83,24 @@ impl Outbox {
         png: &[u8],
         captured_at: String,
         intent: Intent,
-        window: Option<(String, String)>,
+        seen: Option<Seen>,
     ) -> std::io::Result<()> {
         let key = format!("oculi-{}", uuid::Uuid::new_v4());
-        let (application, window_title) = window.unzip();
+        let mut seen = seen.unwrap_or_default();
         let clip = |s: Option<String>, n: usize| {
             s.map(|s| s.chars().take(n).collect::<String>()).filter(|s| !s.is_empty())
         };
+        // Cerebri's limits: a name is cut, an address too long is left out.
+        seen.application = clip(seen.application, 200);
+        seen.window_title = clip(seen.window_title, 1000);
+        let fits = |s: &Option<String>| s.as_ref().is_some_and(|s| s.chars().count() <= 8000);
+        if !fits(&seen.url) {
+            (seen.url, seen.observed_by.url) = (None, None);
+        }
+        if !fits(&seen.document) {
+            (seen.document, seen.page) = (None, None);
+            (seen.observed_by.document, seen.observed_by.page) = (None, None);
+        }
         let item = Item {
             schema_version: 1,
             kind: "image".into(),
@@ -95,8 +108,7 @@ impl Outbox {
                 client: "oculi".into(),
                 captured_at: captured_at.clone(),
                 intent,
-                application: clip(application, 200),
-                window_title: clip(window_title, 1000),
+                seen,
             },
             sha256: Sha256::digest(png).iter().map(|b| format!("{b:02x}")).collect(),
             idempotency_key: key.clone(),

@@ -9,6 +9,7 @@ mod platform;
 mod plugins;
 mod send;
 mod settings;
+mod sources;
 mod worker;
 
 use std::{path::PathBuf, rc::Rc, sync::Arc};
@@ -50,6 +51,7 @@ enum Command {
     ClosePins,
     ReleasePassthrough,
     ToggleExportStyle,
+    ToggleSources,
     Settings,
     PinMenu(String),
     PinFile(PathBuf),
@@ -62,10 +64,14 @@ enum Command {
 struct ExportStyle(bool);
 impl Global for ExportStyle {}
 
-/// The overlays of the capture in progress, one per display, and when the
-/// screen was frozen.
+/// The overlays of the capture in progress, one per display, when the
+/// screen was frozen, and what the apps on it are saying about themselves.
 #[derive(Default)]
-struct Session(Vec<WindowHandle<Overlay>>, Option<chrono::DateTime<chrono::Local>>);
+struct Session(
+    Vec<WindowHandle<Overlay>>,
+    Option<chrono::DateTime<chrono::Local>>,
+    Option<sources::Asking>,
+);
 impl Global for Session {}
 
 /// The plugins and their downloads, for every capture.
@@ -154,6 +160,7 @@ fn main() {
         cx.set_global(PluginHost(host));
         pins::install(cx);
         send::install(commands.clone(), cx);
+        sources::install(send::folder(), send::window_names_were_on(cx), cx);
         let tray = match tray(commands.clone(), cx) {
             Ok(tray) => tray,
             Err(error) => {
@@ -179,6 +186,7 @@ fn main() {
                         let style = cx.global_mut::<ExportStyle>();
                         style.0 = !style.0;
                     }
+                    Command::ToggleSources => sources::toggle(cx),
                     Command::Settings => {
                         let host = cx.global::<PluginHost>().0.clone();
                         settings::show(host, SHORTCUTS, cx);
@@ -215,6 +223,13 @@ fn tray(
             false,
             None,
         ),
+        &CheckMenuItem::with_id(
+            "sources",
+            "Record Where Captures Come From",
+            true,
+            sources::is_on(cx),
+            None,
+        ),
         send::menu(cx),
         &PredefinedMenuItem::separator(),
         &item("settings", "Settings…".into()),
@@ -228,6 +243,7 @@ fn tray(
             "release-passthrough" => Command::ReleasePassthrough,
             "close-pins" => Command::ClosePins,
             "export-style" => Command::ToggleExportStyle,
+            "sources" => Command::ToggleSources,
             "settings" => Command::Settings,
             "quit" => Command::Quit,
             id if id.starts_with(send::MENU_PREFIX) => match send::Command::chosen(id) {
@@ -309,6 +325,7 @@ fn capture(cx: &mut App) {
             return;
         }
     };
+    let asking = sources::ask_on_freeze(&frames, cx);
     let pointer = platform::pointer();
     let host = cx.global::<PluginHost>().0.clone();
     let mut windows = Vec::with_capacity(frames.len());
@@ -351,7 +368,7 @@ fn capture(cx: &mut App) {
         }
     }
     tracing::info!(displays = windows.len(), elapsed = ?started.elapsed(), "capture open");
-    cx.set_global(Session(windows, Some(at)));
+    cx.set_global(Session(windows, Some(at), asking));
 }
 
 fn contains(f: &Frame, pointer: Option<(f64, f64)>) -> bool {
@@ -367,23 +384,37 @@ fn finish(outcome: Outcome, window: Option<oculi_capture::WindowArea>, cx: &mut 
     for handle in session.0 {
         let _ = handle.update(cx, |_, window, _| window.remove_window());
     }
+    let seen = match outcome {
+        Outcome::Cancel => None,
+        _ => sources::seen(window.as_ref(), session.2, cx),
+    };
     // First, so that nothing that follows can lose it.
     match &outcome {
         Outcome::Cancel => {}
-        Outcome::Send(image) => send::explicit(image, at, window, cx),
-        Outcome::Copy(image, _) | Outcome::Save(image, _) => send::automatic(image, at, window, cx),
+        Outcome::Send(image) => send::explicit(image, at, seen.clone(), cx),
+        Outcome::Copy(image, _) | Outcome::Save(image, _) => {
+            send::automatic(image, at, seen.clone(), cx);
+        }
         Outcome::Pin { image, shapes, .. } if shapes.is_empty() => {
-            send::automatic(image, at, window, cx);
+            send::automatic(image, at, seen.clone(), cx);
         }
         Outcome::Pin { image, shapes, .. } => {
             let flat =
                 oculi_render::flatten(image, None, Default::default(), shapes, Default::default());
-            send::automatic(&flat, at, window, cx);
+            send::automatic(&flat, at, seen.clone(), cx);
         }
     }
     match outcome {
         Outcome::Cancel | Outcome::Send(_) => {}
-        Outcome::Copy(image, scale) => copy(&styled(image, scale, cx), cx),
+        Outcome::Copy(image, scale) => {
+            let source = seen.map(|seen| oculi_send::Source {
+                client: "oculi".into(),
+                captured_at: at.to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
+                intent: oculi_send::Intent::Automatic,
+                seen,
+            });
+            copy_with(&styled(image, scale, cx), source.as_ref(), cx);
+        }
         Outcome::Save(image, scale) => save(styled(image, scale, cx), cx),
         Outcome::Pin { image, shapes, at, scale } => pins::open(image, shapes, at, scale, cx),
     }
@@ -411,9 +442,21 @@ fn png(image: &RgbaImage) -> Vec<u8> {
 }
 
 pub(crate) fn copy(image: &RgbaImage, cx: &mut App) {
-    let png = gpui::Image::from_bytes(gpui::ImageFormat::Png, png(image));
-    cx.write_to_clipboard(gpui::ClipboardItem::new_image(&png));
-    tracing::info!(width = image.width(), height = image.height(), "copied");
+    copy_with(image, None, cx);
+}
+
+/// With where it came from beside it, for Hepatis and Cerebri to keep.
+fn copy_with(image: &RgbaImage, source: Option<&oculi_send::Source>, cx: &mut App) {
+    let bytes = png(image);
+    let json = source.and_then(|s| serde_json::to_vec(s).ok());
+    let written = json.is_some_and(|json| {
+        platform::copy_png_with(&bytes, oculi_core::source::PASTEBOARD_TYPE, &json)
+    });
+    if !written {
+        let png = gpui::Image::from_bytes(gpui::ImageFormat::Png, bytes);
+        cx.write_to_clipboard(gpui::ClipboardItem::new_image(&png));
+    }
+    tracing::info!(width = image.width(), height = image.height(), source = written, "copied");
 }
 
 fn file_name() -> String {

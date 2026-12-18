@@ -8,7 +8,7 @@ use gpui::{
     WindowOptions, point, px, size,
 };
 use image::RgbaImage;
-use oculi_capture::WindowArea;
+use oculi_core::source::Seen;
 use oculi_send::{Connection, Intent, Outbox, Settings, State, Status, Store};
 use oculi_ui::{CanSend, Note};
 use tray_icon::menu::{CheckMenuItem, MenuItem, PredefinedMenuItem, Submenu};
@@ -24,7 +24,6 @@ pub enum Command {
     Connect,
     Disconnect,
     ToggleAutomatic,
-    ToggleWindowNames,
     Retry,
     Export,
     Discard,
@@ -38,7 +37,6 @@ impl Command {
             "connect" => Self::Connect,
             "disconnect" => Self::Disconnect,
             "automatic" => Self::ToggleAutomatic,
-            "window-names" => Self::ToggleWindowNames,
             "retry" => Self::Retry,
             "export" => Self::Export,
             "discard" => Self::Discard,
@@ -56,7 +54,7 @@ struct Send {
 }
 impl Global for Send {}
 
-fn folder() -> PathBuf {
+pub(crate) fn folder() -> PathBuf {
     std::env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_default()
@@ -78,6 +76,11 @@ pub fn install(commands: async_channel::Sender<crate::Command>, cx: &mut App) {
     .ok();
     cx.set_global(Send { store, outbox, settings, menu: Submenu::new("Cerebri", true) });
     refresh(cx);
+}
+
+/// The old "Include App and Window Names", which sources::install takes over.
+pub fn window_names_were_on(cx: &App) -> bool {
+    cx.global::<Send>().settings.as_ref().is_some_and(|s| s.window_names)
 }
 
 pub fn menu(cx: &App) -> &Submenu {
@@ -120,7 +123,6 @@ fn refresh(cx: &mut App) {
                 &MenuItem::new(status_line(&status), false, None),
                 &PredefinedMenuItem::separator(),
                 &check("automatic", "Save Every Capture", settings.automatic),
-                &check("window-names", "Include App and Window Names", settings.window_names),
                 &PredefinedMenuItem::separator(),
             ])?;
         }
@@ -155,7 +157,6 @@ pub fn act(command: Command, cx: &mut App) {
             refresh(cx);
         }
         Command::ToggleAutomatic => change(cx, |s| s.automatic = !s.automatic),
-        Command::ToggleWindowNames => change(cx, |s| s.window_names = !s.window_names),
         Command::Retry => {
             if let Some(outbox) = &cx.global::<Send>().outbox {
                 outbox.retry();
@@ -248,28 +249,28 @@ fn discard(cx: &mut App) {
 }
 
 /// A finished capture, if the user left automatic saving on.
-pub fn automatic(image: &RgbaImage, at: Time, window: Option<WindowArea>, cx: &mut App) {
+pub fn automatic(image: &RgbaImage, at: Time, seen: Option<Seen>, cx: &mut App) {
     if cx.global::<Send>().settings.as_ref().is_some_and(|s| s.automatic) {
-        send(image, Intent::Automatic, at, window, cx);
+        send(image, Intent::Automatic, at, seen, cx);
     }
 }
 
 /// ⌘D or the bookmark button.
-pub fn explicit(image: &RgbaImage, at: Time, window: Option<WindowArea>, cx: &mut App) {
+pub fn explicit(image: &RgbaImage, at: Time, seen: Option<Seen>, cx: &mut App) {
     if cx.global::<CanSend>().0 {
-        send(image, Intent::Explicit, at, window, cx);
+        send(image, Intent::Explicit, at, seen, cx);
     }
 }
 
-fn send(image: &RgbaImage, intent: Intent, at: Time, window: Option<WindowArea>, cx: &mut App) {
+/// `seen` is there only if the user wants sources (crate::sources).
+fn send(image: &RgbaImage, intent: Intent, at: Time, seen: Option<Seen>, cx: &mut App) {
     let state = cx.global::<Send>();
-    let (Some(outbox), Some(settings)) = (state.outbox.clone(), &state.settings) else { return };
-    let window = window.filter(|_| settings.window_names).map(|w| (w.app, w.title));
+    let (Some(outbox), Some(_)) = (state.outbox.clone(), &state.settings) else { return };
     let at = at.to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
     let image = image.clone();
     let refused_before = outbox.status().set_aside;
     let queued = cx.background_spawn(async move {
-        outbox.add(&crate::png(&image), at, intent, window).map(|()| outbox)
+        outbox.add(&crate::png(&image), at, intent, seen).map(|()| outbox)
     });
     cx.spawn(async move |cx| {
         let outbox = match queued.await {
