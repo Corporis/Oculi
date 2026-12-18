@@ -1,5 +1,5 @@
-//! Where captures come from (SOURCE-001 to -004): one setting, off until the
-//! user turns it on, for the pasteboard as for sending. When the screen
+//! Where captures come from (SOURCE-001 to -004): one setting, on unless the
+//! user turns it off, for the pasteboard as for sending. When the screen
 //! freezes, browsers and readers on screen are asked about their front window
 //! on a thread of their own; when the capture finishes, the answer counts only
 //! if it is about the window the selection is on (`oculi_core::source`).
@@ -35,15 +35,39 @@ impl Global for Sources {}
 /// The answers of the capture in progress, while they come.
 pub struct Asking(Receiver<Vec<Answer>>);
 
-/// `was_on` is the old "Include App and Window Names" choice, which this one
-/// replaces.
-pub fn install(folder: PathBuf, was_on: bool, cx: &mut App) {
+/// On the first start the choice is on, kept, and the apps running are asked
+/// once, so that macOS asks about Automation now and not over a capture.
+pub fn install(folder: PathBuf, cx: &mut App) {
     let file = folder.join("sources.json");
-    let on = match std::fs::read(&file) {
-        Ok(bytes) => serde_json::from_slice::<Choice>(&bytes).map(|c| c.on).unwrap_or(false),
-        Err(_) => was_on,
+    let (on, first) = match std::fs::read(&file) {
+        Ok(bytes) => (serde_json::from_slice::<Choice>(&bytes).map_or(true, |c| c.on), false),
+        Err(_) => (true, true),
     };
-    cx.set_global(Sources { on, file });
+    let sources = Sources { on, file };
+    if first {
+        sources.keep();
+        ask_running();
+    }
+    cx.set_global(sources);
+}
+
+impl Sources {
+    fn keep(&self) {
+        let bytes = serde_json::to_vec(&Choice { on: self.on }).unwrap_or_default();
+        let written = self.file.parent().map_or(Ok(()), std::fs::create_dir_all);
+        if let Err(error) = written.and_then(|()| std::fs::write(&self.file, &bytes)) {
+            tracing::error!(%error, "cannot keep the choice");
+        }
+    }
+}
+
+/// Asks the known apps that are running, on a thread of their own.
+fn ask_running() {
+    std::thread::spawn(|| {
+        for app in running(&source::known_apps()) {
+            ask(&app);
+        }
+    });
 }
 
 pub fn is_on(cx: &App) -> bool {
@@ -53,18 +77,9 @@ pub fn is_on(cx: &App) -> bool {
 pub fn toggle(cx: &mut App) {
     let sources = cx.global_mut::<Sources>();
     sources.on = !sources.on;
-    let bytes = serde_json::to_vec(&Choice { on: sources.on }).unwrap_or_default();
-    let written = sources.file.parent().map_or(Ok(()), std::fs::create_dir_all);
-    if let Err(error) = written.and_then(|()| std::fs::write(&sources.file, &bytes)) {
-        tracing::error!(%error, "cannot keep the choice");
-    }
+    sources.keep();
     if sources.on {
-        // So that macOS asks about Automation now, not over a capture.
-        std::thread::spawn(|| {
-            for app in running(&source::known_apps()) {
-                ask(&app);
-            }
-        });
+        ask_running();
     }
 }
 

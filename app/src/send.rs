@@ -78,11 +78,6 @@ pub fn install(commands: async_channel::Sender<crate::Command>, cx: &mut App) {
     refresh(cx);
 }
 
-/// The old "Include App and Window Names", which sources::install takes over.
-pub fn window_names_were_on(cx: &App) -> bool {
-    cx.global::<Send>().settings.as_ref().is_some_and(|s| s.window_names)
-}
-
 pub fn menu(cx: &App) -> &Submenu {
     &cx.global::<Send>().menu
 }

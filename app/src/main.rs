@@ -160,7 +160,7 @@ fn main() {
         cx.set_global(PluginHost(host));
         pins::install(cx);
         send::install(commands.clone(), cx);
-        sources::install(send::folder(), send::window_names_were_on(cx), cx);
+        sources::install(send::folder(), cx);
         let tray = match tray(commands.clone(), cx) {
             Ok(tray) => tray,
             Err(error) => {

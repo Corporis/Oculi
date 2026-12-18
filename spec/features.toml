@@ -245,10 +245,10 @@ note = "The key is tested; not yet tried by hand on screen."
 
 [[feature]]
 id = "SEND-004"
-title = "App and window names are sent only when turned on; the token is in the Keychain"
+title = "App and window names are sent unless turned off; the token is in the Keychain"
 status = "done"
 evidence = "queue.rs::the_request_has_the_published_shape"
-note = "Turned on with Record Where Captures Come From (SOURCE-001), which took over Include App and Window Names."
+note = "With Record Where Captures Come From (SOURCE-001), on by default, which took over Include App and Window Names."
 
 # Where a capture comes from: Oculi records what it sees at capture and never
 # guesses; Cerebri keeps it as it came. Shape: NewSource in Cerebri's
@@ -256,10 +256,10 @@ note = "Turned on with Record Where Captures Come From (SOURCE-001), which took 
 
 [[feature]]
 id = "SOURCE-001"
-title = "When turned on, a capture records the app and title of the window under the selection, and a browser's address if its front tab is that window"
+title = "Unless turned off, a capture records the app and title of the window under the selection, and a browser's address if its front tab is that window"
 status = "partial"
 evidence = "oculi-core source::tests"
-note = "Record Where Captures Come From, in the menu bar menu, off by default. Browsers (Safari, Chrome, Edge, Brave, Arc, Vivaldi, Chromium) are asked through AppleScript when the screen freezes; an answer about another window is left out. Not yet tried by hand."
+note = "Record Where Captures Come From, in the menu bar menu, on by default (the owner, 2026-12-18). Browsers (Safari, Chrome, Edge, Brave, Arc, Vivaldi, Chromium) are asked through AppleScript when the screen freezes; an answer about another window is left out. Not yet tried by hand."
 
 [[feature]]
 id = "SOURCE-002"

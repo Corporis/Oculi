@@ -26,8 +26,8 @@ pub struct Settings {
     /// Send every finished capture. On once connected.
     #[serde(default = "yes")]
     pub automatic: bool,
-    /// The old "Include App and Window Names". Oculi now keeps one choice of
-    /// its own for every source; this is read once to carry it over.
+    /// The old "Include App and Window Names", no longer used: Oculi keeps one
+    /// choice of its own for every source (app/src/sources.rs).
     #[serde(default)]
     pub window_names: bool,
 }

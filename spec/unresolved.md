@@ -24,11 +24,12 @@
   in the model but not bound to a gesture yet.
 - **Permissions for sources.** A browser's address and a reader's file need
   Automation, which macOS asks for once per app. Oculi asks the apps that are
-  running when Record Where Captures Come From is turned on, so the prompt does
-  not come over a capture; an app started later asks at its first capture, and
+  running at its first start and whenever Record Where Captures Come From is
+  turned on, so the prompt does not come over a capture; an app started later asks at its first capture, and
   that capture goes without its address. Like Screen Recording, the answer
   survives a rebuild only with a stable signature.
-- **Sources: decided, off by default** (2026-12-18). Recording them follows
-  SEND-004: off until the user turns it on, for the pasteboard as for sending.
+- **Sources: decided, on by default** (2026-12-18, the owner, as other apps
+  do). Off only when the user turns Record Where Captures Come From off, for
+  the pasteboard as for sending.
 - **Current page in Preview and Zotero.** Neither tells another app which page
   is open; only Skim does. Cerebri finds the page from the text instead.
