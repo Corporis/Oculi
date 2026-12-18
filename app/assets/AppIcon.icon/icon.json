@@ -8,14 +8,7 @@
         {
           "glass" : false,
           "image-name" : "mark.png",
-          "name" : "mark",
-          "position" : {
-            "scale" : 0.84,
-            "translation-in-points" : [
-              0,
-              0
-            ]
-          }
+          "name" : "mark"
         }
       ],
       "shadow" : {
