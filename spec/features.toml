@@ -251,7 +251,7 @@ evidence = "queue.rs::the_request_has_the_published_shape"
 note = "Turned on with Record Where Captures Come From (SOURCE-001), which took over Include App and Window Names."
 
 # Where a capture comes from: Oculi records what it sees at capture and never
-# guesses; Cerebri works out the rest. Shape: NewSource in Cerebri's
+# guesses; Cerebri keeps it as it came. Shape: NewSource in Cerebri's
 # spec/api-v1.yaml, on the pasteboard as dev.corporis.source (its provenance.md).
 
 [[feature]]
