@@ -205,6 +205,55 @@ pub fn seen(app: &str, title: &str, answers: &[Answer]) -> Seen {
     seen
 }
 
+/// The same PNG with `text` in an iTXt chunk named [`PASTEBOARD_TYPE`], so that
+/// a saved capture keeps where it came from. Not a PNG: returned as it is.
+pub fn with_text_chunk(png: &[u8], text: &str) -> Vec<u8> {
+    const END: usize = 12; // length, "IEND", CRC
+    let is_png = png.starts_with(b"\x89PNG\r\n\x1a\n") && png.len() > 8 + END;
+    if !is_png || &png[png.len() - 8..png.len() - 4] != b"IEND" {
+        return png.to_vec();
+    }
+    // Keyword, then no compression, no language and no translated keyword.
+    let mut body = b"iTXt".to_vec();
+    body.extend_from_slice(PASTEBOARD_TYPE.as_bytes());
+    body.extend_from_slice(&[0, 0, 0, 0, 0]);
+    body.extend_from_slice(text.as_bytes());
+    let mut out = png[..png.len() - END].to_vec();
+    out.extend_from_slice(&((body.len() - 4) as u32).to_be_bytes());
+    out.extend_from_slice(&body);
+    out.extend_from_slice(&crc32(&body).to_be_bytes());
+    out.extend_from_slice(&png[png.len() - END..]);
+    out
+}
+
+/// The text [`with_text_chunk`] put in, if it is there.
+pub fn text_chunk(png: &[u8]) -> Option<String> {
+    let mut at = 8;
+    while at + 12 <= png.len() {
+        let length = u32::from_be_bytes(png[at..at + 4].try_into().ok()?) as usize;
+        let kind = &png[at + 4..at + 8];
+        let data = png.get(at + 8..at + 8 + length)?;
+        if kind == b"iTXt" && data.starts_with(PASTEBOARD_TYPE.as_bytes()) {
+            let rest = data.get(PASTEBOARD_TYPE.len() + 5..)?;
+            return String::from_utf8(rest.to_vec()).ok();
+        }
+        at += 12 + length;
+    }
+    None
+}
+
+/// CRC-32 as PNG uses it (ISO 3309).
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = 0xffff_ffff_u32;
+    for byte in bytes {
+        crc ^= u32::from(*byte);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 { 0xedb8_8320 ^ (crc >> 1) } else { crc >> 1 };
+        }
+    }
+    !crc
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -301,6 +350,24 @@ mod tests {
         ];
         assert_eq!(seen("Safari", "Anything", &answers).url, None);
         assert_eq!(seen("Preview", "a.pdf", &answers).document, None);
+    }
+
+    #[test]
+    fn a_saved_png_keeps_its_source() {
+        // The smallest PNG: one transparent pixel.
+        let png: &[u8] = &[
+            0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, b'I', b'H', b'D', b'R', 0,
+            0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1f, 0x15, 0xc4, 0x89, 0, 0, 0, 10, b'I', b'D',
+            b'A', b'T', 0x78, 0x9c, 0x63, 0, 1, 0, 0, 5, 0, 1, 0x0d, 0x0a, 0x2d, 0xb4, 0, 0, 0, 0,
+            b'I', b'E', b'N', b'D', 0xae, 0x42, 0x60, 0x82,
+        ];
+        assert_eq!(crc32(b"IEND"), 0xae42_6082);
+        let text = r#"{"client":"oculi","url":"https://例え.jp/a"}"#;
+        let kept = with_text_chunk(png, text);
+        assert_eq!(text_chunk(&kept).as_deref(), Some(text));
+        assert!(kept.ends_with(&png[png.len() - 12..]));
+        assert_eq!(text_chunk(png), None);
+        assert_eq!(with_text_chunk(b"not a png", text), b"not a png");
     }
 
     #[test]

@@ -404,18 +404,17 @@ fn finish(outcome: Outcome, window: Option<oculi_capture::WindowArea>, cx: &mut 
             send::automatic(&flat, at, seen.clone(), cx);
         }
     }
+    // As Cerebri's NewSource, for the pasteboard and the saved file.
+    let source = seen.map(|seen| oculi_send::Source {
+        client: "oculi".into(),
+        captured_at: at.to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
+        intent: oculi_send::Intent::Automatic,
+        seen,
+    });
     match outcome {
         Outcome::Cancel | Outcome::Send(_) => {}
-        Outcome::Copy(image, scale) => {
-            let source = seen.map(|seen| oculi_send::Source {
-                client: "oculi".into(),
-                captured_at: at.to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
-                intent: oculi_send::Intent::Automatic,
-                seen,
-            });
-            copy_with(&styled(image, scale, cx), source.as_ref(), cx);
-        }
-        Outcome::Save(image, scale) => save(styled(image, scale, cx), cx),
+        Outcome::Copy(image, scale) => copy_with(&styled(image, scale, cx), source.as_ref(), cx),
+        Outcome::Save(image, scale) => save_with(styled(image, scale, cx), source.as_ref(), cx),
         Outcome::Pin { image, shapes, at, scale } => pins::open(image, shapes, at, scale, cx),
     }
 }
@@ -481,11 +480,21 @@ fn pictures() -> PathBuf {
 }
 
 pub(crate) fn save(image: RgbaImage, cx: &mut App) {
+    save_with(image, None, cx);
+}
+
+/// With where it came from inside the PNG (SOURCE-006).
+fn save_with(image: RgbaImage, source: Option<&oculi_send::Source>, cx: &mut App) {
+    let text = source.and_then(|s| serde_json::to_string(s).ok());
     cx.activate(true);
     let chosen = cx.prompt_for_new_path(&pictures(), Some(&file_name()));
     cx.spawn(async move |_| {
         if let Ok(Ok(Some(path))) = chosen.await {
-            match std::fs::write(&path, png(&image)) {
+            let bytes = match &text {
+                Some(text) => oculi_core::source::with_text_chunk(&png(&image), text),
+                None => png(&image),
+            };
+            match std::fs::write(&path, bytes) {
                 Ok(()) => tracing::info!(path = %path.display(), "saved"),
                 Err(error) => tracing::error!(%error, path = %path.display(), "cannot save"),
             }

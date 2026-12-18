@@ -288,5 +288,6 @@ status = "todo"
 [[feature]]
 id = "SOURCE-006"
 title = "A saved PNG carries its source in an iTXt chunk, so an imported old capture still has it"
-status = "todo"
+status = "partial"
+evidence = "oculi-core source::tests::a_saved_png_keeps_its_source"
 note = "P2 in the brief; helps Cerebri's PROV-INFER-001."
