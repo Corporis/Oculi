@@ -26,7 +26,7 @@
   browser, a reader's file needs Accessibility. Both are asked for only when
   "record where captures come from" is turned on, and, like Screen Recording,
   survive a rebuild only with a stable signature.
-- **Off by default.** Recording sources follows SEND-004: off until the user
-  turns it on, for the pasteboard as for sending. Needs the owner's yes.
+- **Sources: decided, off by default** (2026-12-18). Recording them follows
+  SEND-004: off until the user turns it on, for the pasteboard as for sending.
 - **Current page in Preview and Zotero.** Neither tells another app which page
   is open; only Skim does. Cerebri finds the page from the text instead.
