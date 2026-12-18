@@ -9,6 +9,8 @@ mod platform;
 mod plugins;
 mod send;
 mod settings;
+#[cfg(feature = "snapshot")]
+mod snapshot;
 mod sources;
 mod worker;
 
@@ -107,6 +109,16 @@ fn main() {
     if args.warm_plugins {
         worker::warm(&builtins::plugins());
         return;
+    }
+    #[cfg(feature = "snapshot")]
+    if let Some(dir) = &args.snapshot {
+        std::process::exit(match snapshot::draw(dir) {
+            Ok(()) => 0,
+            Err(error) => {
+                eprintln!("oculi: {error}");
+                1
+            }
+        });
     }
     if args.headless() {
         std::process::exit(match headless(&args) {

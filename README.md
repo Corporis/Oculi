@@ -1,58 +1,110 @@
 <p align="center">
-  <img src="app/assets/AppIcon.icon/Assets/mark.png" alt="Oculi" width="160" />
+  <img src="app/assets/AppIcon.icon/Assets/mark.png" alt="" width="128" />
 </p>
 
-# Oculi
+<h1 align="center">Oculi</h1>
 
-**Screen capture that stays on your Mac.**
+<p align="center">
+  <strong>Screen capture that stays on your Mac.</strong><br />
+  Select to the pixel, mark it up, pin it, and pick the text right off the picture, offline.
+</p>
 
-Oculi lives in the menu bar. Press **⌥C** and every display freezes under a
-selection you can draw, resize and nudge to the pixel. Mark it up, then copy
-it, save it, pin it above your other windows, or pick the text right on it.
-Screen recording and an agent come in later milestones.
+<p align="center">
+  <a href="#get-oculi">Get Oculi</a> ·
+  <a href="#text-you-can-select">Text</a> ·
+  <a href="#pins-that-float">Pins</a> ·
+  <a href="#keyboard">Keys</a> ·
+  <a href="./LICENSE">MIT</a>
+</p>
 
-Behaviour follows [eSearch](https://github.com/xushengfeng/eSearch). Oculi is
-a clean-room, native rewrite in Rust and [GPUI](https://www.gpui.rs), drawn in
-the Corporis design language shared with
-[Cordis](https://github.com/Corporis/Cordis) and
-[Nervi](https://github.com/Corporis/Nervi).
+<p align="center">
+  <img src="docs/media/capture.gif" alt="A selection drawn around a chart, marked up with a rectangle and an arrow, then its neighbouring text read" width="100%" />
+</p>
 
-## Capture
+---
 
-- **Whole screen first.** A capture opens with the whole display selected. Hover
-  a window to outline it, click to take it.
-- **Select.** Drag to draw a selection. Drag any of the eight handles to resize
-  it, or drag inside it to move it. Arrow keys move the edge under the pointer,
-  or the whole selection; hold ⌃ for 5 px steps or ⇧ for 10 px.
-- **Size bar.** `x0, y0  x1, y1  w × h` sits above the selection. Click any
-  number and type a value or an expression such as `800/2` or `(1920-40)*0.5`.
-- **Mouse bar.** A 15 × 15 loupe follows the pointer, with its coordinates and
-  colour. Right click lists the colour in HEX, RGB, HSL, HSV, HWB, LAB, LCH,
-  OKLAB, OKLCH and CMYK; click one to copy it.
-- **Markup.** The edit bar sits beside the selection; see [Markup](#markup).
-- **Tool bar.** Close, text recognition, pin, copy and save work today. The other tools are
-  shown, disabled, until their milestone lands.
-- **Every display.** Each display gets its own overlay on its own frozen image,
-  at that display's scale.
+## One key, then exactly what you meant
+
+Press **⌥C** from anywhere. Every display freezes under a selection you can
+draw, resize and nudge to the pixel. Hover a window to take it whole. The size
+bar shows exactly where you are, and takes arithmetic like `1920/2`; a loupe
+follows the pointer with its colour in HEX, RGB, OKLCH and seven more formats.
+
+<p align="center">
+  <img src="docs/media/capture.png" alt="The capture overlay: a selection around a chart with its size bar, tool bar and markup tools, a rectangle and an arrow drawn on it" width="100%" />
+</p>
+
+**Mark it up** with rectangles, arrows, numbers, text, a highlighter, blur and
+pixelate, and a magnifier. Shapes stay shapes, so you can pick one and change
+it later, even after the capture became a pin. Then copy it, save it, or pin it.
+
+## Text you can select
+
+Press **Enter** and the text in your selection becomes real text: drag over it
+on the picture itself, as in a document, and copy what you need. It runs on
+your Mac with macOS's own recogniser, or with PP-OCRv6 for more accuracy, a
+31 MB download made only when you ask for it in Settings. Nothing is uploaded.
+
+<p align="center">
+  <img src="docs/media/text.png" alt="The text of a paragraph recognised in place, ready to be dragged over and copied" width="100%" />
+</p>
+
+## Pins that float
+
+A pin keeps an image above every window while you work: the chart you are
+describing, the error you are fixing, the numbers you are typing in. Pin a
+selection with **⌘P**, whatever is on the clipboard with **⌥V**, or a file.
+Zoom it, fade it, crop it, rotate it, mark it up, or let clicks pass through it.
+
+<p align="center">
+  <img src="docs/media/pin.png" alt="A figure pinned above the page it came from" width="100%" />
+</p>
+
+## Remembers where it came from
+
+With **Record Where Captures Come From** (on by default, off in the menu), a
+capture of a browser keeps the page's address, and one of a PDF in Skim or
+Preview keeps the file and the page. It goes with the image to the clipboard,
+inside the saved PNG, and to [Cerebri](https://github.com/Corporis/Cerebri),
+the app that keeps your captures and finds them by the text in them. Oculi
+never guesses: an address is kept only when it belongs to the window you
+captured.
+
+## Yours, and quiet
+
+<img align="right" src="docs/media/settings.png" alt="Oculi's Settings: permissions and shortcuts" width="360" />
+
+- **Offline.** Capture, markup and text recognition all happen on your Mac.
+- **No account.** Oculi lives in the menu bar and asks nothing of you.
+- **Models only when you ask.** Every download is made from Settings, checked against its SHA-256, and removable there.
+- **Open source.** MIT, written natively in Rust with [GPUI](https://www.gpui.rs).
+
+<br clear="right" />
+
+## Keyboard
+
+<details>
+<summary><strong>Capture</strong></summary>
 
 | Key | Does |
 |---|---|
 | ⌥C | Capture (global) |
 | Esc | Close |
-| Enter | Read the text in the selection; see [Text](#text) |
+| Enter | Read the text in the selection |
 | ⌘C · double click | Copy the selection as PNG |
 | ⌘P | Pin the selection where it is |
 | ⌘D | Send to Cerebri, once connected |
 | ⌘S | Save as `Oculi-YYYY-MM-DD-HH-mm-ss-S.png` (Pictures by default) |
 | ⌘A | Select the whole display |
+| Arrows | Move the edge under the pointer or the selection; ⌃ for 5 px, ⇧ for 10 px |
 | S | Start again, with window detection |
 | K | Copy the colour under the pointer |
 | Right click | All colour formats |
 
-## Text
+</details>
 
-Press **Enter** and the text in the selection becomes text: drag over it on the
-picture itself, as in a document. Everything runs on your Mac.
+<details>
+<summary><strong>Text</strong></summary>
 
 | Key | Does |
 |---|---|
@@ -63,18 +115,27 @@ picture itself, as in a document. Everything runs on your Mac.
 | ⌘C | Copy the picked text; with none picked, the image |
 | Esc | Leave the text, then the capture |
 
-macOS's own recogniser reads by default. Settings, in the menu bar menu, offers a
-more accurate one, PP-OCRv6: a 31 MB download, made only when you click it, and
-removed from the same place. `spec/ocr.md` has the measurements. The first time
-Oculi starts, macOS prepares its recogniser in the background for up to a minute.
+</details>
 
-## Pins
+<details>
+<summary><strong>Markup</strong></summary>
 
-A pin is an image that floats above every window. Pin a selection with ⌘P,
-the clipboard with ⌥V (an image, an image file, or text as a card), or a file
-with `oculi --pin <file>`. Point at a pin for its markup, copy, save and close
-buttons; right click for everything else, including crop, invert, grayscale,
-shadow and click-through.
+| Key | Tool | Key | Tool |
+|---|---|---|---|
+| V | Select | X | Mosaic |
+| R | Rectangle | B | Blur |
+| E | Ellipse | T | Text |
+| L | Line | N | Number |
+| A | Arrow | G | Magnifier |
+| P | Pen | D | Eraser |
+| M | Marker | | |
+
+⌘Z undoes, ⇧⌘Z redoes, ⌫ deletes the picked shape, Esc finishes.
+
+</details>
+
+<details>
+<summary><strong>Pins</strong></summary>
 
 | Key | Does |
 |---|---|
@@ -90,100 +151,46 @@ shadow and click-through.
 | ⌘C · ⌘S | Copy · save, as shown |
 | Esc · ⌘W | Close |
 
-## Markup
+</details>
 
-The same tools work in a capture and on a pin. Shapes stay objects: pick one
-to move, restyle or delete it, even after the capture became a pin.
+## Get Oculi
 
-| Key | Tool | Key | Tool |
-|---|---|---|---|
-| V | Select | X | Mosaic |
-| R | Rectangle | B | Blur |
-| E | Ellipse | T | Text |
-| L | Line | N | Number |
-| A | Arrow | G | Magnifier |
-| P | Pen | D | Eraser |
-| M | Marker | | |
-
-⌘Z undoes, ⇧⌘Z redoes, ⌫ deletes the picked shape, Esc finishes.
-
-## Cerebri
-
-Cerebri is a separate app that keeps
-captures and finds them again by the text in them. Oculi does not need it, and
-shows nothing of it in a capture until you connect the two:
-
-1. In Cerebri, open Settings, create a token for Oculi and press **Copy Connection**.
-2. In Oculi's menu, choose **Cerebri › Connect from Clipboard**.
-
-From then on every capture you copy, save or pin is also sent to Cerebri, into
-the folder of its day. You can turn that off and send single captures with ⌘D.
-When Cerebri is not running, captures wait in
-`~/Library/Application Support/Oculi/outbox` and are sent later. The names of
-the app and window are sent only if you turn that on. Copying only the text of a capture sends nothing.
-
-Oculi uses Cerebri's public API and nothing else.
-
-## Command line
+Oculi is built from source, on macOS 26 or later with Xcode installed:
 
 ```bash
-oculi --save --clipboard               # whole display under the pointer → clipboard
-oculi --save --path ~/Desktop          # … → a PNG in that folder
-oculi --save --path . --delay 2000     # after two seconds
-oculi --capture                        # open the overlay (in the running Oculi)
-oculi --pin image.png                  # pin an image file at the pointer
+git clone https://github.com/Corporis/Oculi && cd Oculi
+./scripts/bundle.sh && open build/Oculi.app
 ```
 
-## Build
+The first time, macOS asks for **Screen Recording** permission; allow it, then
+quit and reopen Oculi. To connect [Cerebri](https://github.com/Corporis/Cerebri),
+create a token there with **Copy Connection**, then choose **Cerebri › Connect
+from Clipboard** in Oculi's menu.
 
-macOS 26 or later, with Xcode installed (GPUI compiles Metal shaders).
+From the command line:
 
 ```bash
-./scripts/bundle.sh                    # build/Oculi.app, release, signed
-open build/Oculi.app
+oculi --save --clipboard               # the display under the pointer, to the clipboard
+oculi --save --path ~/Desktop          # … as a PNG in that folder
+oculi --capture                        # open the overlay in the running Oculi
+oculi --pin image.png                  # pin an image file
 ```
 
-On first launch, macOS asks for **Screen Recording** permission. Without it, a
-capture would show only the wallpaper, so Oculi opens System Settings instead.
-Quit and reopen Oculi after you allow it.
+## For developers and agents
 
-`bundle.sh` signs with a code-signing certificate from your keychain, so the
-permission survives rebuilds: one named `Oculi Local Signing`, else an Apple
-Development one. With neither the signature is ad hoc, and after every build
-macOS treats Oculi as a new app and refuses it the screen. To make one, open
-Keychain Access › Certificate Assistant › Create a Certificate, with type Code
-Signing.
+Every picture on this page is drawn by Oculi itself, off screen:
+`cargo run -p oculi --features snapshot -- --snapshot <dir>` puts a sample
+page where the screen would be, drives the overlay with real mouse and key
+events, and reads the text with the real recogniser, so an agent can see and
+check the interface without a window or Screen Recording permission.
+`python3 scripts/readme_media.py` redraws this page. Building, the layout and
+the roadmap are in [Developing Oculi](docs/development.md).
 
-```bash
-python3 scripts/check.py               # fmt, clippy -D warnings, tests, crate boundaries
-prek install                           # run it before every commit; CI runs it too
-```
+Behaviour follows [eSearch](https://github.com/xushengfeng/eSearch), read for
+behaviour only; see [`spec/licenses.md`](spec/licenses.md). Oculi belongs to
+the Corporis family with [Cordis](https://github.com/Corporis/Cordis),
+[Nervi](https://github.com/Corporis/Nervi),
+[Cerebri](https://github.com/Corporis/Cerebri) and
+[Hepatis](https://github.com/Corporis/Hepatis).
 
-## Layout
-
-```text
-crates/oculi-core     selection state machine, size-bar arithmetic, colour formats; no UI toolkit
-crates/oculi-capture  freeze displays and list windows (xcap); no UI toolkit
-crates/oculi-render   draw markup, filters and crops into pixels; no UI toolkit
-crates/oculi-plugin   what a plugin adds and is given: data only; no UI toolkit
-crates/oculi-models   download, check and delete the models plugins name; no UI toolkit
-crates/oculi-send     the queue that sends captures to a destination; no UI toolkit
-crates/oculi-ui       the GPUI overlay, pins and markup bars
-plugins/ocr           text recognition; links no UI toolkit, named only in app/src/builtins.rs
-app/                  menu bar, global shortcuts, single instance, CLI; unsafe only in app/src/platform
-spec/                 feature IDs, shortcuts, platform matrix, open questions
-```
-
-## Roadmap
-
-1. **Capture**: done.
-2. **Markup and pins**: done.
-3. **Text recognition**: done, as a plugin. Formulas to LaTeX, then pages to Markdown.
-4. QR codes, image search, translation, as plugins.
-5. Screen recording and long capture.
-6. Windows and Linux.
-
-## License
-
-MIT. eSearch (GPL-3.0) was read for behaviour only; none of its code, assets
-or icons is copied here. See [`spec/licenses.md`](spec/licenses.md).
+[MIT License](./LICENSE)

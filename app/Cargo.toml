@@ -6,6 +6,11 @@ rust-version.workspace = true
 license.workspace = true
 description = "Oculi: the menu bar app and the command line."
 
+[features]
+# Draws the capture overlay, a pin and Settings off screen to PNGs over a
+# sample page (`snapshot.rs`): for agents and the README. A dev tool, never shipped.
+snapshot = ["gpui/test-support", "gpui_platform/test-support"]
+
 [[bin]]
 name = "oculi"
 path = "src/main.rs"

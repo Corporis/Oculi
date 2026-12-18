@@ -35,6 +35,11 @@ pub struct Args {
     /// Let every plugin prepare its first run; Oculi starts itself so.
     #[arg(long, hide = true, exclusive = true)]
     pub warm_plugins: bool,
+    /// Draw the overlay, a pin and Settings over a sample page into DIR, off
+    /// screen. Built with `--features snapshot`.
+    #[cfg(feature = "snapshot")]
+    #[arg(long, value_name = "DIR", exclusive = true)]
+    pub snapshot: Option<PathBuf>,
 }
 
 impl Args {
