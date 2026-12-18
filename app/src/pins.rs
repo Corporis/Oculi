@@ -2,6 +2,7 @@
 //! hide and show all (⌥H), close all, the batch of ⇧-clicked pins, and
 //! each pin's menu.
 
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
@@ -20,6 +21,8 @@ pub struct Pins {
     list: Vec<(u64, WindowHandle<PinView>)>,
     next: u64,
     hidden: bool,
+    /// Where each pinned capture came from, if the user wants sources.
+    sources: HashMap<u64, oculi_send::Source>,
 }
 
 impl Global for Pins {}
@@ -51,10 +54,20 @@ pub fn install(cx: &mut App) {
 }
 
 /// Pin `image` with its top left at `at` (global points).
-pub fn open(image: RgbaImage, shapes: Vec<Shape>, at: (f32, f32), scale: f32, cx: &mut App) {
+pub fn open(
+    image: RgbaImage,
+    shapes: Vec<Shape>,
+    at: (f32, f32),
+    scale: f32,
+    source: Option<oculi_send::Source>,
+    cx: &mut App,
+) {
     let id = {
         let pins = cx.global_mut::<Pins>();
         pins.next += 1;
+        if let Some(source) = source {
+            pins.sources.insert(pins.next, source);
+        }
         pins.next
     };
     let (w, h) = (image.width() as f32 / scale, image.height() as f32 / scale);
@@ -105,7 +118,28 @@ fn close(id: u64, cx: &mut App) {
     if let Some(h) = handle(id, cx) {
         let _ = h.update(cx, |_, window, _| window.remove_window());
     }
-    cx.global_mut::<Pins>().list.retain(|(i, _)| *i != id);
+    let pins = cx.global_mut::<Pins>();
+    pins.list.retain(|(i, _)| *i != id);
+    pins.sources.remove(&id);
+}
+
+/// What Open Original opens: the page, or a PDF. Never an app or a script.
+fn original(id: u64, cx: &App) -> Option<String> {
+    let seen = &cx.global::<Pins>().sources.get(&id)?.seen;
+    let web = seen.url.clone().filter(|u| u.starts_with("https://") || u.starts_with("http://"));
+    let pdf = || {
+        let document = seen.document.as_ref()?;
+        let pdf =
+            document.starts_with("file://") && document.to_ascii_lowercase().ends_with(".pdf");
+        pdf.then(|| document.clone())
+    };
+    web.or_else(pdf)
+}
+
+fn open_original(id: u64, cx: &App) {
+    if let Some(link) = original(id, cx) {
+        let _ = std::process::Command::new("/usr/bin/open").arg(link).spawn();
+    }
 }
 
 fn on_event(id: u64, event: PinEvent, cx: &mut App) {
@@ -114,14 +148,19 @@ fn on_event(id: u64, event: PinEvent, cx: &mut App) {
         PinEvent::Copy(image) => {
             let scale =
                 handle(id, cx).and_then(|h| h.read(cx).ok().map(|v| v.pin().scale)).unwrap_or(1.0);
-            crate::copy(&crate::styled(image, scale, cx), cx);
+            let source = cx.global::<Pins>().sources.get(&id).cloned();
+            crate::copy_with(&crate::styled(image, scale, cx), source.as_ref(), cx);
         }
         PinEvent::Save(image) => {
             let scale =
                 handle(id, cx).and_then(|h| h.read(cx).ok().map(|v| v.pin().scale)).unwrap_or(1.0);
-            crate::save(crate::styled(image, scale, cx), cx);
+            let source = cx.global::<Pins>().sources.get(&id).cloned();
+            crate::save_with(crate::styled(image, scale, cx), source.as_ref(), cx);
         }
-        PinEvent::Send(image) => crate::send::explicit(&image, chrono::Local::now(), None, cx),
+        PinEvent::Send(image) => {
+            let seen = cx.global::<Pins>().sources.get(&id).map(|s| s.seen.clone());
+            crate::send::explicit(&image, chrono::Local::now(), seen, cx);
+        }
         PinEvent::ToggleSelected => {
             if let Some(h) = handle(id, cx) {
                 let _ = h.update(cx, |v, _, cx| {
@@ -184,6 +223,7 @@ fn show_menu(id: u64, cx: &mut App) {
     let pin = view.pin().clone();
     let batch = targets(id, cx).len();
     let can_send = cx.global::<oculi_ui::CanSend>().0;
+    let has_original = original(id, cx).is_some();
     let menu = Menu::new();
     let opacity = Submenu::with_items(
         format!("Opacity  {:.0}%", pin.opacity * 100.0),
@@ -207,6 +247,9 @@ fn show_menu(id: u64, cx: &mut App) {
         menu.append_items(&[&item(id, "copy", "Copy  ⌘C"), &item(id, "save", "Save As…  ⌘S")])?;
         if can_send {
             menu.append(&item(id, "send", "Save to Cerebri  ⌘D"))?;
+        }
+        if has_original {
+            menu.append(&item(id, "original", "Open Original"))?;
         }
         menu.append_items(&[
             &PredefinedMenuItem::separator(),
@@ -266,6 +309,7 @@ pub fn menu_chosen(menu_id: &str, cx: &mut App) {
         "thumbnail" => PinAction::Thumbnail,
         "close" => PinAction::Close,
         "hide" => return toggle_hidden(cx),
+        "original" => return open_original(id, cx),
         _ => return,
     };
     act(id, action, cx);
@@ -308,7 +352,7 @@ pub fn from_file(file: &std::path::Path, cx: &mut App) {
         Ok(decoded) => {
             let at =
                 platform::pointer().map(|(x, y)| (x as f32, y as f32)).unwrap_or((100.0, 100.0));
-            open(decoded.to_rgba8(), Vec::new(), at, 1.0, cx);
+            open(decoded.to_rgba8(), Vec::new(), at, 1.0, None, cx);
         }
         Err(error) => tracing::error!(%error, file = %file.display(), "cannot pin"),
     }
@@ -325,12 +369,12 @@ pub fn from_clipboard(cx: &mut App) {
         match entry {
             gpui::ClipboardEntry::Image(image) => {
                 if let Ok(decoded) = image::load_from_memory(image.bytes()) {
-                    return open(decoded.to_rgba8(), Vec::new(), at, scale, cx);
+                    return open(decoded.to_rgba8(), Vec::new(), at, scale, None, cx);
                 }
             }
             gpui::ClipboardEntry::ExternalPaths(paths) => {
                 if let Some(decoded) = paths.paths().iter().find_map(|p| image::open(p).ok()) {
-                    return open(decoded.to_rgba8(), Vec::new(), at, scale, cx);
+                    return open(decoded.to_rgba8(), Vec::new(), at, scale, None, cx);
                 }
             }
             gpui::ClipboardEntry::String(_) => {}
@@ -342,6 +386,6 @@ pub fn from_clipboard(cx: &mut App) {
             WindowAppearance::Dark | WindowAppearance::VibrantDark
         );
         let card = oculi_render::text_card(&text, 15.0 * scale, dark);
-        open(card, Vec::new(), at, scale, cx);
+        open(card, Vec::new(), at, scale, None, cx);
     }
 }

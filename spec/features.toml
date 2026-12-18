@@ -283,7 +283,8 @@ evidence = "queue.rs::the_request_has_the_published_shape"
 [[feature]]
 id = "SOURCE-005"
 title = "A pin shows where its capture came from and opens it"
-status = "todo"
+status = "partial"
+note = "Open Original in the pin's menu, for a web page or a PDF file, never an app. Copy, Save As and Save to Cerebri from a pin carry the source. Pins from the clipboard or a file have none yet. Not yet tried by hand."
 
 [[feature]]
 id = "SOURCE-006"

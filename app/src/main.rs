@@ -415,7 +415,9 @@ fn finish(outcome: Outcome, window: Option<oculi_capture::WindowArea>, cx: &mut 
         Outcome::Cancel | Outcome::Send(_) => {}
         Outcome::Copy(image, scale) => copy_with(&styled(image, scale, cx), source.as_ref(), cx),
         Outcome::Save(image, scale) => save_with(styled(image, scale, cx), source.as_ref(), cx),
-        Outcome::Pin { image, shapes, at, scale } => pins::open(image, shapes, at, scale, cx),
+        Outcome::Pin { image, shapes, at, scale } => {
+            pins::open(image, shapes, at, scale, source, cx);
+        }
     }
 }
 
@@ -445,7 +447,7 @@ pub(crate) fn copy(image: &RgbaImage, cx: &mut App) {
 }
 
 /// With where it came from beside it, for Hepatis and Cerebri to keep.
-fn copy_with(image: &RgbaImage, source: Option<&oculi_send::Source>, cx: &mut App) {
+pub(crate) fn copy_with(image: &RgbaImage, source: Option<&oculi_send::Source>, cx: &mut App) {
     let bytes = png(image);
     let json = source.and_then(|s| serde_json::to_vec(s).ok());
     let written = json.is_some_and(|json| {
@@ -479,12 +481,8 @@ fn pictures() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join("Pictures")
 }
 
-pub(crate) fn save(image: RgbaImage, cx: &mut App) {
-    save_with(image, None, cx);
-}
-
 /// With where it came from inside the PNG (SOURCE-006).
-fn save_with(image: RgbaImage, source: Option<&oculi_send::Source>, cx: &mut App) {
+pub(crate) fn save_with(image: RgbaImage, source: Option<&oculi_send::Source>, cx: &mut App) {
     let text = source.and_then(|s| serde_json::to_string(s).ok());
     cx.activate(true);
     let chosen = cx.prompt_for_new_path(&pictures(), Some(&file_name()));
