@@ -248,3 +248,42 @@ id = "SEND-004"
 title = "App and window names are sent only when turned on; the token is in the Keychain"
 status = "done"
 evidence = "queue.rs::the_request_has_the_published_shape"
+
+# Where a capture comes from: Oculi records what it sees at capture and never
+# guesses; Cerebri works out the rest. Shape: NewSource in Cerebri's
+# spec/api-v1.yaml, on the pasteboard as dev.corporis.source (its provenance.md).
+
+[[feature]]
+id = "SOURCE-001"
+title = "When turned on, a capture records the app and title of the window under the selection, and a browser's address if its front tab is that window"
+status = "todo"
+note = "observed_by window_list and app_script. An address from a tab that is not the captured window is left out."
+
+[[feature]]
+id = "SOURCE-002"
+title = "From a PDF reader, the file through accessibility, and the page where the reader's scripting gives it"
+status = "todo"
+note = "AXDocument; the page from Skim. Preview and Zotero give none (unresolved.md)."
+
+[[feature]]
+id = "SOURCE-003"
+title = "Copying puts dev.corporis.source beside the PNG, so Hepatis keeps where it came from"
+status = "todo"
+note = "gpui's ClipboardItem cannot write other types: app/src/platform/mac.rs."
+
+[[feature]]
+id = "SOURCE-004"
+title = "Sending to Cerebri carries the same source: document, page and observed_by beside app and window"
+status = "todo"
+note = "The fixture has the new fields; oculi-send's Source does not yet."
+
+[[feature]]
+id = "SOURCE-005"
+title = "A pin shows where its capture came from and opens it"
+status = "todo"
+
+[[feature]]
+id = "SOURCE-006"
+title = "A saved PNG carries its source in an iTXt chunk, so an imported old capture still has it"
+status = "todo"
+note = "P2 in the brief; helps Cerebri's PROV-INFER-001."

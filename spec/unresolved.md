@@ -22,3 +22,11 @@
   signature is ad hoc and macOS asks again after each build. A release needs a Developer ID.
 - **Polyline.** The line tool draws straight lines; corners (`add_corner`) are
   in the model but not bound to a gesture yet.
+- **Permissions for sources.** A browser's address needs Automation for each
+  browser, a reader's file needs Accessibility. Both are asked for only when
+  "record where captures come from" is turned on, and, like Screen Recording,
+  survive a rebuild only with a stable signature.
+- **Off by default.** Recording sources follows SEND-004: off until the user
+  turns it on, for the pasteboard as for sending. Needs the owner's yes.
+- **Current page in Preview and Zotero.** Neither tells another app which page
+  is open; only Skim does. Cerebri finds the page from the text instead.
