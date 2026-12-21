@@ -30,8 +30,16 @@ mod tests {
         let actions: Vec<_> = plugins.iter().flat_map(|p| p.actions()).collect();
         let ids: HashSet<_> = actions.iter().map(|a| a.id).collect();
         assert_eq!(ids.len(), actions.len());
-        assert!(ids.iter().all(|id| oculi_ui::SLOTS.iter().any(|s| s.id == *id)));
-        assert!(actions.iter().filter(|a| a.on_enter).count() <= 1);
+        assert!(ids.iter().all(|id| !oculi_ui::SLOTS.iter().any(|s| s.id == *id)));
+        let mut keys = HashSet::new();
+        for action in actions {
+            assert!(!action.icon.is_empty());
+            if let Some(shortcut) = action.shortcut {
+                let key = gpui::Keystroke::parse(shortcut).unwrap();
+                assert!(!matches!(key.key.as_str(), "enter" | "escape"));
+                assert!(keys.insert(key.unparse(gpui::OperatingSystem::Mac)));
+            }
+        }
         assert_eq!(plugins.iter().map(|p| p.id()).collect::<HashSet<_>>().len(), plugins.len());
     }
 

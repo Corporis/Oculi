@@ -1,6 +1,5 @@
 //! Where a capture comes from: what Oculi saw when it froze the screen, and
-//! nothing it guessed. The shape is `NewSource` in Cerebri's
-//! `spec/api-v1.yaml`; on the pasteboard it travels as [`PASTEBOARD_TYPE`].
+//! nothing it guessed. On the pasteboard it travels as [`PASTEBOARD_TYPE`].
 //!
 //! Browsers and readers are asked about their front window when the screen
 //! freezes. Their answer counts only if that window is the one the selection
@@ -10,6 +9,26 @@ use serde::{Deserialize, Serialize};
 
 /// The pasteboard type that carries a source as JSON, beside the image.
 pub const PASTEBOARD_TYPE: &str = "dev.corporis.source";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Intent {
+    /// A setting sent it.
+    Automatic,
+    /// The user chose to send this one.
+    Explicit,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Source {
+    pub client: String,
+    /// RFC 3339 with the offset of the place it was taken.
+    pub captured_at: String,
+    pub intent: Intent,
+    /// Where it came from, only when the user turned that on.
+    #[serde(flatten)]
+    pub seen: Seen,
+}
 
 /// How a field was seen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -371,7 +390,7 @@ mod tests {
     }
 
     #[test]
-    fn it_travels_as_cerebri_reads_it() {
+    fn source_has_the_pasteboard_shape() {
         let answers = [said("Skim", "p.pdf", None, Some("/p.pdf"), Some(1))];
         let json = serde_json::to_value(seen("Skim", "p.pdf", &answers)).unwrap();
         assert_eq!(

@@ -1,5 +1,4 @@
-//! The tool bar beside the selection: a fixed row of places, in eSearch's
-//! order. Oculi itself fills some, plugins others; the rest wait.
+//! Capture controls and the buttons declared by installed plugins.
 
 use gpui::{
     AnyView, Context, CursorStyle, Div, InteractiveElement, MouseButton, ParentElement,
@@ -18,6 +17,7 @@ pub const WIDTH: f32 = theme::TOOL + PAD * 2.0;
 
 /// A place on the bar; `icons/<id>.svg` is its icon. (eSearch's editor
 /// button is left out: Oculi marks up in the capture itself.)
+#[derive(Clone, Copy)]
 pub struct Slot {
     pub id: &'static str,
     pub label: &'static str,
@@ -30,7 +30,6 @@ macro_rules! slots {
 pub const SLOTS: &[Slot] = slots!(
     "close": "Close  Esc",
     "screens": "Switch display",
-    "ocr": "Read text",
     "search": "Search by image",
     "qr": "Read QR code",
     "open": "Open in another app",
@@ -39,9 +38,8 @@ pub const SLOTS: &[Slot] = slots!(
     "record": "Record screen",
     "long": "Scrolling capture",
     "translate": "Translate screen",
-    "copy": "Copy  ⌘C",
+    "copy": "Copy  Enter / ⌘C",
     "save": "Save  ⌘S",
-    "bookmark": "Save to Cerebri  ⌘D",
 );
 
 /// What pressing a place does.
@@ -51,7 +49,6 @@ pub enum Press {
     Copy,
     Save,
     Pin,
-    Send,
     Run(PluginAction),
     /// Nothing fills this place yet.
     Later,
@@ -63,15 +60,18 @@ pub fn press(id: &str, actions: &[PluginAction]) -> Press {
         "copy" => Press::Copy,
         "save" => Press::Save,
         "pin" => Press::Pin,
-        "bookmark" => Press::Send,
         _ => actions.iter().find(|a| a.action.id == id).map_or(Press::Later, |a| Press::Run(*a)),
     }
 }
 
 fn label(slot: &Slot, press: Press) -> SharedString {
     match press {
-        Press::Run(a) if a.action.on_enter => format!("{}  Enter", a.action.label).into(),
-        Press::Run(a) => a.action.label.into(),
+        Press::Run(a) => match a.action.shortcut.and_then(|s| gpui::Keystroke::parse(s).ok()) {
+            Some(key) => {
+                format!("{}  {}", a.action.label, key.display(gpui::OperatingSystem::Mac)).into()
+            }
+            None => a.action.label.into(),
+        },
         Press::Later => format!("{} (coming later)", slot.label).into(),
         _ => slot.label.into(),
     }
@@ -89,9 +89,15 @@ pub fn left(x0: f32, x1: f32, view_width: f32) -> f32 {
     }
 }
 
-/// The places to show: the one for sending only with somewhere to send to.
-fn shown(can_send: bool) -> Vec<&'static Slot> {
-    SLOTS.iter().filter(|s| can_send || s.id != "bookmark").collect()
+fn shown(actions: &[PluginAction]) -> Vec<Slot> {
+    let mut slots = Vec::new();
+    for slot in SLOTS {
+        slots.push(*slot);
+        if slot.id == "screens" {
+            slots.extend(actions.iter().map(|a| Slot { id: a.action.id, label: a.action.label }));
+        }
+    }
+    slots
 }
 
 /// The bar, its bottom on the selection's `bottom`, as eSearch places it.
@@ -103,15 +109,20 @@ pub fn bar(
     pal: Palette,
     cx: &mut Context<Overlay>,
 ) -> Stateful<Div> {
-    let shown = shown(crate::can_send(cx));
+    let shown = shown(actions);
     let height = shown.len() as f32 * theme::TOOL + PAD * 2.0;
     let top = (bottom - height).clamp(4.0, (view_height - height - 4.0).max(4.0));
     let buttons = shown.into_iter().map(|slot| {
         let press = press(slot.id, actions);
         let ready = press != Press::Later;
-        let label = label(slot, press);
+        let label = label(&slot, press);
+        let icon = match press {
+            Press::Run(a) => svg().data(a.action.icon),
+            _ => svg().path(format!("icons/{}.svg", slot.id)),
+        };
         div()
             .id(slot.id)
+            .debug_selector(move || slot.id.into())
             .size(px(theme::TOOL))
             .flex()
             .items_center()
@@ -121,13 +132,11 @@ pub fn bar(
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |this, _, _, cx| this.pressed(press, cx)))
             .tooltip(move |_, cx| -> AnyView { tip(label.clone(), pal, cx) })
-            .child(
-                svg().path(format!("icons/{}.svg", slot.id)).size(px(18.0)).text_color(if ready {
-                    pal.text
-                } else {
-                    pal.subtle.opacity(0.45)
-                }),
-            )
+            .child(icon.size(px(18.0)).text_color(if ready {
+                pal.text
+            } else {
+                pal.subtle.opacity(0.45)
+            }))
     });
     div()
         .id("tools")
@@ -153,21 +162,18 @@ mod tests {
 
     use super::*;
 
-    const READ: Action = Action { id: "ocr", label: "Read", on_enter: true, model: None };
+    const READ: Action =
+        Action { id: "ocr", label: "Read", icon: b"", shortcut: Some("o"), model: None };
 
     #[test]
     fn a_plugin_fills_its_place_and_the_rest_wait() {
         let read = PluginAction { plugin: "p", action: &READ };
+        assert!(!shown(&[]).iter().any(|s| s.id == "ocr"));
+        assert!(shown(&[read]).iter().any(|s| s.id == "ocr"));
         assert_eq!(press("ocr", &[read]), Press::Run(read));
         assert_eq!(press("ocr", &[]), Press::Later);
         assert_eq!(press("qr", &[read]), Press::Later);
         assert_eq!(press("copy", &[read]), Press::Copy);
-    }
-
-    #[test]
-    fn sending_is_shown_only_with_a_destination() {
-        assert_eq!(shown(true).len(), SLOTS.len());
-        assert!(shown(false).iter().all(|s| press(s.id, &[]) != Press::Send));
     }
 
     #[test]

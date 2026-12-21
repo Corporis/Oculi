@@ -33,8 +33,6 @@ pub enum PinEvent {
     Close,
     Copy(RgbaImage),
     Save(RgbaImage),
-    /// To the destination, on purpose.
-    Send(RgbaImage),
     /// Right click: the app shows the pin's menu.
     Menu,
     /// ⇧-click: add to or remove from the pins acted on together.
@@ -46,7 +44,6 @@ pub enum PinEvent {
 pub enum PinAction {
     Copy,
     Save,
-    Send,
     Annotate,
     Crop,
     Uncrop,
@@ -239,7 +236,6 @@ impl PinView {
         match action {
             PinAction::Copy => self.emit(PinEvent::Copy(self.export()), cx),
             PinAction::Save => self.emit(PinEvent::Save(self.export()), cx),
-            PinAction::Send => self.emit(PinEvent::Send(self.export()), cx),
             PinAction::Close => self.emit(PinEvent::Close, cx),
             PinAction::Annotate => self.toggle_markup(window, cx),
             PinAction::Crop => {
@@ -474,7 +470,6 @@ impl PinView {
             ("escape", false, _) | ("w", true, _) => PinAction::Close,
             ("c", true, _) => PinAction::Copy,
             ("s", true, _) => PinAction::Save,
-            ("d", true, _) if crate::can_send(cx) => PinAction::Send,
             ("space", false, _) => PinAction::Annotate,
             ("1", false, _) => PinAction::RotateLeft,
             ("2", false, _) => PinAction::RotateRight,
@@ -531,15 +526,12 @@ impl PinView {
         {
             return None;
         }
-        let mut all = vec![
+        let all = [
             ("icons/t-pen.svg", "Mark up  Space", PinAction::Annotate),
             ("icons/copy.svg", "Copy  ⌘C", PinAction::Copy),
             ("icons/save.svg", "Save  ⌘S", PinAction::Save),
             ("icons/close.svg", "Close  Esc", PinAction::Close),
         ];
-        if crate::can_send(cx) {
-            all.insert(3, ("icons/bookmark.svg", "Save to Cerebri  ⌘D", PinAction::Send));
-        }
         let shown = if w >= all.len() as f32 * theme::TOOL + HOVER_BAR { all.len() } else { 1 };
         let buttons = all.into_iter().take(shown).map(|(icon, label, action)| {
             annotate::icon_button(format!("hover-{icon}"), icon, label, false, true, pal).on_click(

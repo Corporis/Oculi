@@ -2,6 +2,8 @@
 //! centred column of cards. The only place models are downloaded.
 
 mod controls;
+mod corporis_form;
+mod corporis_group;
 mod pages;
 #[cfg(test)]
 mod tests;
@@ -10,13 +12,12 @@ mod theme;
 use std::{rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{
-    AnyElement, Context, FocusHandle, FontWeight, KeyDownEvent, Render, Role, Task, Window,
-    WindowAppearance, div, img, prelude::*, px,
+    Context, FocusHandle, KeyDownEvent, Render, Task, Window, WindowAppearance, img, prelude::*, px,
 };
-use oculi_plugin::{Action, Model};
+use oculi_plugin::Model;
 
 use self::{
-    controls::{BODY, FOOTNOTE, icon},
+    corporis_form::{Form, Tab},
     theme::Theme,
 };
 use crate::host::{Host, ModelState};
@@ -24,12 +25,6 @@ use crate::host::{Host, ModelState};
 /// Nervi's, less the height its longer pages need.
 pub const SETTINGS_SIZE: (f32, f32) = (720.0, 520.0);
 pub const SETTINGS_MIN_SIZE: (f32, f32) = (600.0, 420.0);
-const SIDEBAR: f32 = 178.0;
-/// Clear of the traffic lights, which sit in the sidebar's top.
-const SIDEBAR_TOP: f32 = 52.0;
-const COLUMN: f32 = 600.0;
-const COLUMN_INSET: f32 = 20.0;
-const GROUP_GAP: f32 = 16.0;
 /// How often a download's progress is redrawn.
 const DOWNLOAD_REDRAW: Duration = Duration::from_millis(200);
 
@@ -38,7 +33,8 @@ pub struct SettingsInfo {
     pub version: &'static str,
     pub logo: Arc<gpui::Image>,
     /// What each does, and its keys.
-    pub shortcuts: &'static [(&'static str, &'static str)],
+    pub shortcuts: [String; 3],
+    pub change_shortcut: fn(usize, &gpui::Keystroke, &mut gpui::App) -> Result<String, String>,
     /// macOS's `AppleAccentColor`, when the person picked one.
     pub accent: Option<isize>,
     pub reduce_transparency: bool,
@@ -49,18 +45,18 @@ pub struct SettingsInfo {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Section {
     General,
-    Models,
+    Plugins,
     About,
 }
 
 impl Section {
-    const ALL: [Self; 3] = [Self::General, Self::Models, Self::About];
+    const ALL: [Self; 3] = [Self::General, Self::Plugins, Self::About];
 
     /// Its selector in tests, its title and its icon.
     fn parts(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::General => ("general", "General", "icons/gear.svg"),
-            Self::Models => ("models", "Models", "icons/ocr.svg"),
+            Self::Plugins => ("plugins", "Plugins", "icons/plugins.svg"),
             Self::About => ("about", "About", "icons/info.svg"),
         }
     }
@@ -70,6 +66,8 @@ pub struct Settings {
     host: Rc<dyn Host>,
     info: SettingsInfo,
     section: Section,
+    recording: Option<usize>,
+    shortcut_error: Option<String>,
     /// The sidebar's; the arrow keys move through it.
     focus: FocusHandle,
     /// Redraws while a model is arriving.
@@ -86,20 +84,33 @@ impl Settings {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         cx.observe_window_appearance(window, |_, _, cx| cx.notify()).detach();
-        let mut this = Self { host, info, section: Section::General, focus, watch: None };
+        cx.observe_window_activation(window, |this, window, cx| {
+            if !window.is_window_active() {
+                this.recording = None;
+                this.shortcut_error = None;
+                cx.notify();
+            }
+        })
+        .detach();
+        let mut this = Self {
+            host,
+            info,
+            section: Section::General,
+            focus,
+            recording: None,
+            shortcut_error: None,
+            watch: None,
+        };
         // One may be going since the window was last open.
         this.watch_downloads(cx);
         this
     }
 
     fn choose(&mut self, section: Section, cx: &mut Context<Self>) {
+        self.recording = None;
+        self.shortcut_error = None;
         self.section = section;
         cx.notify();
-    }
-
-    /// The actions that can use a model, and the model.
-    fn wanted(&self) -> impl Iterator<Item = (&'static Action, &'static Model)> + use<> {
-        self.host.actions().into_iter().filter_map(|a| Some((a.action, a.action.model?)))
     }
 
     fn download(&mut self, model: &'static Model, cx: &mut Context<Self>) {
@@ -109,7 +120,11 @@ impl Settings {
     }
 
     fn downloading(&self) -> bool {
-        self.wanted().any(|(_, m)| matches!(self.host.model(m), ModelState::Downloading(_)))
+        self.host
+            .actions()
+            .iter()
+            .filter_map(|a| a.action.model)
+            .any(|m| matches!(self.host.model(m), ModelState::Downloading(_)))
     }
 
     fn watch_downloads(&mut self, cx: &mut Context<Self>) {
@@ -130,135 +145,48 @@ impl Settings {
         }));
     }
 
-    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let keystroke = &event.keystroke;
-        match keystroke.key.as_str() {
-            "tab" if keystroke.modifiers.shift => window.focus_prev(cx),
-            "tab" => window.focus_next(cx),
-            "w" if keystroke.modifiers.platform => window.remove_window(),
-            key @ ("up" | "down") if self.focus.is_focused(window) => {
-                let at = Section::ALL.iter().position(|s| *s == self.section).unwrap_or_default();
-                let next = if key == "up" { at.saturating_sub(1) } else { at + 1 };
-                self.choose(Section::ALL[next.min(Section::ALL.len() - 1)], cx);
-            }
-            _ => return,
+    /// A global binding already owned by Oculi was pressed while recording.
+    pub fn registered_key(&mut self, index: usize, cx: &mut Context<Self>) -> bool {
+        let Some(current) = self.recording else { return false };
+        if current == index {
+            self.recording = None;
+            self.shortcut_error = None;
+        } else {
+            self.shortcut_error = Some("Another Oculi action already uses this shortcut.".into());
         }
+        cx.notify();
+        true
+    }
+
+    fn record(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(index) = self.recording else { return };
         cx.stop_propagation();
+        window.prevent_default();
+        let key = &event.keystroke;
+        if key.is_modifier_key() || event.is_held {
+            return;
+        }
+        if key.key != "escape" {
+            match (self.info.change_shortcut)(index, key, cx) {
+                Ok(label) => self.info.shortcuts[index] = label,
+                Err(message) => {
+                    self.shortcut_error = Some(message);
+                    cx.notify();
+                    return;
+                }
+            }
+        }
+        self.recording = None;
+        self.shortcut_error = None;
+        cx.notify();
     }
 
-    fn sidebar(&self, theme: Theme, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let keyboard = self.focus.is_focused(window);
-        let rows = Section::ALL.map(|section| {
-            let (id, title, glyph) = section.parts();
-            let chosen = section == self.section;
-            let lit = chosen && keyboard;
-            div()
-                .id(id)
-                .debug_selector(move || id.into())
-                .role(Role::Tab)
-                .aria_label(title)
-                .h(px(32.0))
-                .px(px(8.0))
-                .flex()
-                .items_center()
-                .gap(px(8.0))
-                .rounded(px(7.0))
-                .cursor_pointer()
-                .when(lit, |row| row.bg(theme.accent).text_color(theme.on_accent))
-                .when(chosen && !keyboard, |row| row.bg(theme.selection))
-                .child(icon(glyph, if lit { theme.on_accent } else { theme.secondary }))
-                .child(title)
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.focus.focus(window, cx);
-                    this.choose(section, cx);
-                }))
-        });
-        let name = div()
-            .flex()
-            .items_center()
-            .gap(px(8.0))
-            .pl(px(6.0))
-            .pb(px(15.0))
-            .child(img(self.info.logo.clone()).size(px(30.0)))
-            .child(div().font_weight(FontWeight::SEMIBOLD).text_size(px(19.0)).child("Oculi"));
-        div()
-            .id("sidebar")
-            .track_focus(&self.focus)
-            .flex_none()
-            .w(px(SIDEBAR))
-            .h_full()
-            .flex()
-            .flex_col()
-            .bg(theme.sidebar)
-            .border_r_1()
-            .border_color(theme.separator)
-            .child(
-                div()
-                    .flex_1()
-                    .pt(px(SIDEBAR_TOP))
-                    .px(px(10.0))
-                    .flex()
-                    .flex_col()
-                    .gap(px(4.0))
-                    .child(name)
-                    .children(rows),
-            )
-            .child(
-                div()
-                    .px(px(18.0))
-                    .pb(px(16.0))
-                    .text_size(px(FOOTNOTE))
-                    .text_color(theme.secondary)
-                    .child(format!("Version {}", self.info.version)),
-            )
-            .into_any_element()
-    }
-
-    fn detail(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
-        let (id, title, _) = self.section.parts();
-        let page = match self.section {
-            Section::General => self.general(theme, cx),
-            Section::Models => self.models(theme, cx),
-            Section::About => self.about(theme, cx),
-        };
-        let column = div()
-            .w_full()
-            .max_w(px(COLUMN))
-            .mx_auto()
-            .px(px(COLUMN_INSET))
-            .pb(px(COLUMN_INSET))
-            .flex()
-            .flex_col()
-            .gap(px(GROUP_GAP))
-            .children(page);
-        div()
-            .flex_1()
-            .min_w(px(0.0))
-            .h_full()
-            .flex()
-            .flex_col()
-            .bg(theme.window)
-            .child(
-                div()
-                    .flex_none()
-                    .h(px(SIDEBAR_TOP))
-                    .px(px(COLUMN_INSET))
-                    .flex()
-                    .items_center()
-                    .text_size(px(19.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(title),
-            )
-            // Named for its page, so a new page starts at its top.
-            .child(
-                div()
-                    .id(gpui::ElementId::Name(format!("detail-{id}").into()))
-                    .flex_1()
-                    .min_h(px(0.0))
-                    .overflow_y_scroll()
-                    .child(column),
-            )
-            .into_any_element()
+    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(section) =
+            corporis_form::navigate(event, window, cx, &self.focus, &Section::ALL, self.section)
+        {
+            self.choose(section, cx);
+        }
     }
 }
 
@@ -267,13 +195,46 @@ impl Render for Settings {
         let dark =
             matches!(window.appearance(), WindowAppearance::Dark | WindowAppearance::VibrantDark);
         let theme = Theme::new(dark, self.info.accent, self.info.reduce_transparency);
-        div()
-            .size_full()
-            .flex()
-            .text_size(px(BODY))
-            .text_color(theme.text)
-            .on_key_down(cx.listener(Self::key_down))
-            .child(self.sidebar(theme, window, cx))
-            .child(self.detail(theme, cx))
+        let page = match self.section {
+            Section::General => self.general(theme, cx),
+            Section::Plugins => self.plugins(theme, cx),
+            Section::About => self.about(theme, cx),
+        };
+        let tabs = Section::ALL.map(|section| {
+            let (id, title, icon) = section.parts();
+            Tab { section, id: id.into(), title, icon }
+        });
+        Form {
+            name: "Oculi",
+            version: self.info.version,
+            focus: &self.focus,
+            tabs: &tabs,
+            selected: self.section,
+            window: theme.window,
+            sidebar: theme.sidebar,
+            separator: theme.separator,
+            text: theme.text,
+            secondary: theme.secondary,
+            accent: theme.accent,
+            on_accent: theme.on_accent,
+            selection: theme.selection,
+        }
+        .render(
+            img(self.info.logo.clone()).size(px(30.)),
+            |path, color| {
+                gpui::svg()
+                    .path(path)
+                    .size(px(18.))
+                    .flex_none()
+                    .text_color(color)
+                    .into_any_element()
+            },
+            page,
+            Self::choose,
+            window,
+            cx,
+        )
+        .capture_key_down(cx.listener(Self::record))
+        .on_key_down(cx.listener(Self::key_down))
     }
 }

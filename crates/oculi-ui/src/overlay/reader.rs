@@ -83,32 +83,11 @@ impl Overlay {
         cx.notify();
     }
 
-    /// Enter: take the text there is, else run the action that answers to
-    /// it, else copy the image.
-    pub(super) fn enter(&mut self, cx: &mut Context<Self>) {
-        if self.reader.is_some() {
-            return self.take_text(cx);
-        }
-        match self.actions.iter().find(|a| a.action.on_enter) {
-            Some(action) => self.run(*action, cx),
-            None => self.copy(cx),
-        }
-    }
-
     /// ⌘C: the text picked, else the image.
     pub(super) fn copy_picked(&mut self, cx: &mut Context<Self>) {
         match self.reader.as_ref().and_then(Reader::picked) {
             Some(text) => self.finish_with(text, cx),
             None => self.copy(cx),
-        }
-    }
-
-    /// Copy the text picked, or all of it.
-    fn take_text(&mut self, cx: &mut Context<Self>) {
-        let Some(reading) = self.reader.as_ref().and_then(Reader::reading) else { return };
-        if !reading.text().is_empty() {
-            let text = reading.picked().unwrap_or_else(|| reading.text().joined());
-            self.finish_with(text, cx);
         }
     }
 
@@ -194,13 +173,11 @@ impl Overlay {
             .collect()
     }
 
-    /// How the run is going, and the way to take the text.
-    pub(super) fn strip(
-        &self,
-        reader: &Reader,
-        pal: Palette,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    /// Highlights are the only feedback for a successful read.
+    pub(super) fn strip(&self, reader: &Reader, pal: Palette) -> Option<Stateful<Div>> {
+        if reader.reading().is_some_and(|r| !r.text().is_empty()) {
+            return None;
+        }
         let model = reader.action.action.model.map(|m| self.host.model(m));
         let installed = model == Some(ModelState::Installed);
         let said: SharedString = match (&self.note, &reader.state) {
@@ -210,42 +187,25 @@ impl Overlay {
             }
             (None, State::Working) => format!("{}…", reader.action.action.label).into(),
             (None, State::Failed(why)) => why.clone().into(),
-            (None, State::Done(r)) if r.text().is_empty() => "No text found".into(),
-            (None, State::Done(r)) => format!("Drag to select text · {}", r.text().engine).into(),
+            (None, State::Done(_)) => "No text found".into(),
         };
-        let take = reader.reading().filter(|r| !r.text().is_empty()).map(|r| {
-            if r.picked().is_some() { "Copy Selection  Enter" } else { "Copy All  Enter" }
-        });
-        div()
-            .id("strip")
-            .h(px(STRIP))
-            .flex()
-            .items_center()
-            .gap_2()
-            .px_2()
-            .rounded(px(theme::RADIUS))
-            .bg(pal.surface)
-            .border_1()
-            .border_color(pal.separator)
-            .shadow_md()
-            .text_xs()
-            .text_color(pal.text)
-            .child(said)
-            .children(take.map(|word| {
-                link("take", word, pal).on_click(cx.listener(|this, _, _, cx| this.take_text(cx)))
-            }))
+        Some(
+            div()
+                .id("strip")
+                .debug_selector(|| "reader-status".into())
+                .h(px(STRIP))
+                .flex()
+                .items_center()
+                .gap_2()
+                .px_2()
+                .rounded(px(theme::RADIUS))
+                .bg(pal.surface)
+                .border_1()
+                .border_color(pal.separator)
+                .shadow_md()
+                .text_xs()
+                .text_color(pal.text)
+                .child(said),
+        )
     }
-}
-
-fn link(id: &'static str, word: impl Into<SharedString>, pal: Palette) -> Stateful<Div> {
-    div()
-        .id(id)
-        .flex_none()
-        .px_1p5()
-        .py_0p5()
-        .rounded(px(theme::CONTROL_RADIUS))
-        .text_color(pal.accent)
-        .hover(|d| d.bg(pal.hover))
-        .cursor(CursorStyle::PointingHand)
-        .child(word.into())
 }

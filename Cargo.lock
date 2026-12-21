@@ -4611,6 +4611,7 @@ name = "oculi"
 version = "0.1.0"
 dependencies = [
  "async-channel",
+ "block2 0.6.2",
  "chrono",
  "clap",
  "global-hotkey",
@@ -4627,7 +4628,6 @@ dependencies = [
  "oculi-plugin",
  "oculi-plugin-ocr",
  "oculi-render",
- "oculi-send",
  "oculi-ui",
  "raw-window-handle",
  "serde",
@@ -4694,22 +4694,6 @@ dependencies = [
  "image",
  "oculi-core",
  "tiny-skia",
-]
-
-[[package]]
-name = "oculi-send"
-version = "0.1.0"
-dependencies = [
- "oculi-core",
- "security-framework",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "thiserror 2.0.21",
- "tracing",
- "ureq",
- "uuid",
 ]
 
 [[package]]

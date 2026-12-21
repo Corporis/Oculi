@@ -2,10 +2,7 @@
 
 use std::{rc::Rc, sync::Arc};
 
-use gpui::{
-    App, AppContext, Bounds, Global, TitlebarOptions, WindowBackgroundAppearance, WindowBounds,
-    WindowHandle, WindowKind, WindowOptions, point, px, size,
-};
+use gpui::{App, Global, WindowHandle};
 use oculi_ui::{Host, SETTINGS_MIN_SIZE, SETTINGS_SIZE, Settings, SettingsInfo};
 
 use crate::platform;
@@ -17,50 +14,42 @@ struct Open(WindowHandle<Settings>);
 impl Global for Open {}
 
 /// Bring Settings forward, opening it if it is not open.
-pub fn show(host: Rc<dyn Host>, shortcuts: &'static [(&str, &str)], cx: &mut App) {
+pub fn show(host: Rc<dyn Host>, cx: &mut App) {
     let open = cx.try_global::<Open>().map(|open| open.0);
-    if open.is_some_and(|w| w.update(cx, |_, window, _| window.activate_window()).is_ok()) {
-        cx.activate(true);
+    if crate::corporis_window::activate(open, cx) {
         return;
     }
     let reduce_transparency = platform::reduce_transparency();
     let info = SettingsInfo {
         version: env!("CARGO_PKG_VERSION"),
         logo: Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, LOGO.to_vec())),
-        shortcuts,
+        shortcuts: std::array::from_fn(|i| cx.global::<crate::Shortcuts>().label(i)),
+        change_shortcut: crate::Shortcuts::change,
         accent: platform::accent(),
         reduce_transparency,
         can_capture: platform::can_capture,
         open_capture_settings: platform::open_capture_settings,
     };
-    match cx.open_window(options(reduce_transparency, cx), |window, cx| {
-        window.set_window_title(TITLE);
-        cx.new(|cx| Settings::new(host, info, window, cx))
-    }) {
+    let options = crate::corporis_window::SettingsWindow {
+        title: TITLE,
+        initial: SETTINGS_SIZE,
+        minimum: SETTINGS_MIN_SIZE,
+        opaque: reduce_transparency,
+        traffic_lights: Some((16., 18.)),
+    };
+    match options.open(cx, |window, cx| Settings::new(host, info, window, cx)) {
         Ok(handle) => {
             cx.set_global(Open(handle));
-            cx.activate(true);
         }
         Err(error) => tracing::error!(%error, "cannot open Settings"),
     }
 }
 
-fn options(opaque: bool, cx: &App) -> WindowOptions {
-    let [whole, least] = [SETTINGS_SIZE, SETTINGS_MIN_SIZE].map(|(w, h)| size(px(w), px(h)));
-    WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, whole, cx))),
-        titlebar: Some(TitlebarOptions {
-            title: Some(TITLE.into()),
-            appears_transparent: true,
-            traffic_light_position: Some(point(px(16.0), px(18.0))),
-        }),
-        window_background: if opaque {
-            WindowBackgroundAppearance::Opaque
-        } else {
-            WindowBackgroundAppearance::Blurred
-        },
-        window_min_size: Some(least),
-        kind: WindowKind::Normal,
-        ..Default::default()
-    }
+/// Carbon consumes shortcuts already registered by this app before GPUI sees them.
+pub fn recorded(index: usize, cx: &mut App) -> bool {
+    let Some(open) = cx.try_global::<Open>().map(|o| o.0) else { return false };
+    open.update(cx, |settings, window, cx| {
+        window.is_window_active() && settings.registered_key(index, cx)
+    })
+    .unwrap_or(false)
 }

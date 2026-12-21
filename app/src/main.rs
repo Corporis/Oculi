@@ -1,14 +1,16 @@
 //! Oculi: lives in the menu bar; ⌥C freezes every display and opens the
-//! capture overlay on each; ⌥V pins the clipboard.
+//! capture overlay on each; ⌥⇧V pins the clipboard.
 
 mod builtins;
 mod cli;
+mod corporis_tray;
+mod corporis_window;
 mod instance;
 mod pins;
 mod platform;
 mod plugins;
-mod send;
 mod settings;
+mod shortcuts;
 #[cfg(feature = "snapshot")]
 mod snapshot;
 mod sources;
@@ -18,10 +20,7 @@ use std::{path::PathBuf, rc::Rc, sync::Arc};
 
 use chrono::{Datelike, Timelike};
 use clap::Parser;
-use global_hotkey::{
-    GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState,
-    hotkey::{Code, HotKey, Modifiers},
-};
+use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
 use gpui::{
     ActivationPolicy, App, AppContext, Bounds, DisplayId, Global, WindowBackgroundAppearance,
     WindowBounds, WindowHandle, WindowKind, WindowOptions, point, px, size,
@@ -30,23 +29,14 @@ use image::RgbaImage;
 use oculi_capture::Frame;
 use oculi_core::naming::{Stamp, capture_file_name};
 use oculi_ui::{Assets, Outcome, Overlay};
+use shortcuts::Shortcuts;
 use tray_icon::{
-    Icon, TrayIcon, TrayIconBuilder,
+    Icon, TrayIcon,
     menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem},
 };
 
-/// eSearch's default capture shortcut.
-const HOTKEY_TITLE: &str = "⌥C";
-const PIN_HOTKEY_TITLE: &str = "⌥V";
-const HIDE_PINS_TITLE: &str = "⌥H";
-/// For Settings; the menu shows the same keys.
-const SHORTCUTS: &[(&str, &str)] = &[
-    ("Capture", HOTKEY_TITLE),
-    ("Pin from clipboard", PIN_HOTKEY_TITLE),
-    ("Hide or show all pins", HIDE_PINS_TITLE),
-];
-
 enum Command {
+    Hotkey(u32),
     Capture,
     PinClipboard,
     TogglePins,
@@ -57,7 +47,6 @@ enum Command {
     Settings,
     PinMenu(String),
     PinFile(PathBuf),
-    Send(send::Command),
     Quit,
 }
 
@@ -80,10 +69,9 @@ impl Global for Session {}
 struct PluginHost(Rc<plugins::Plugins>);
 impl Global for PluginHost {}
 
-/// Kept alive for as long as Oculi runs: dropping either removes it.
+/// Dropping the tray removes the menu bar icon.
 struct Shell {
     _tray: TrayIcon,
-    _hotkeys: Option<GlobalHotKeyManager>,
 }
 impl Global for Shell {}
 
@@ -171,8 +159,8 @@ fn main() {
         host.warm(cx);
         cx.set_global(PluginHost(host));
         pins::install(cx);
-        send::install(commands.clone(), cx);
-        sources::install(send::folder(), cx);
+        sources::install(instance::support_dir(), cx);
+        cx.set_global(Shortcuts::load());
         let tray = match tray(commands.clone(), cx) {
             Ok(tray) => tray,
             Err(error) => {
@@ -181,14 +169,29 @@ fn main() {
                 return;
             }
         };
-        let hotkeys = hotkey(commands.clone());
-        cx.set_global(Shell { _tray: tray, _hotkeys: hotkeys });
+        GlobalHotKeyEvent::set_event_handler(Some(move |event: GlobalHotKeyEvent| {
+            if event.state() == HotKeyState::Pressed {
+                let _ = commands.try_send(Command::Hotkey(event.id()));
+            }
+        }));
+        cx.set_global(Shell { _tray: tray });
         if !platform::can_capture() {
             platform::ask_to_capture();
         }
         cx.spawn(async move |cx| {
             while let Ok(command) = receiver.recv().await {
                 cx.update(|cx| match command {
+                    Command::Hotkey(id) => {
+                        if let Some(i) = cx.global::<Shortcuts>().index(id)
+                            && !settings::recorded(i, cx)
+                        {
+                            match i {
+                                0 => capture(cx),
+                                1 => pins::from_clipboard(cx),
+                                _ => pins::toggle_hidden(cx),
+                            }
+                        }
+                    }
                     Command::Capture => capture(cx),
                     Command::PinClipboard => pins::from_clipboard(cx),
                     Command::TogglePins => pins::toggle_hidden(cx),
@@ -201,11 +204,10 @@ fn main() {
                     Command::ToggleSources => sources::toggle(cx),
                     Command::Settings => {
                         let host = cx.global::<PluginHost>().0.clone();
-                        settings::show(host, SHORTCUTS, cx);
+                        settings::show(host, cx);
                     }
                     Command::PinMenu(id) => pins::menu_chosen(&id, cx),
                     Command::PinFile(file) => pins::from_file(&file, cx),
-                    Command::Send(command) => send::act(command, cx),
                     Command::Quit => cx.quit(),
                 });
             }
@@ -219,12 +221,13 @@ fn tray(
     cx: &App,
 ) -> Result<TrayIcon, Box<dyn std::error::Error>> {
     let item = |id: &str, label: String| MenuItem::with_id(id, label, true, None);
+    let keys = &cx.global::<Shortcuts>().items;
     let menu = Menu::new();
     menu.append_items(&[
-        &item("capture", format!("Capture\t{HOTKEY_TITLE}")),
-        &item("pin-clipboard", format!("Pin from Clipboard\t{PIN_HOTKEY_TITLE}")),
+        &keys[0],
+        &keys[1],
         &PredefinedMenuItem::separator(),
-        &item("toggle-pins", format!("Hide or Show All Pins\t{HIDE_PINS_TITLE}")),
+        &keys[2],
         &item("release-passthrough", "Stop Click Through on All Pins".into()),
         &item("close-pins", "Close All Pins".into()),
         &PredefinedMenuItem::separator(),
@@ -242,11 +245,11 @@ fn tray(
             sources::is_on(cx),
             None,
         ),
-        send::menu(cx),
         &PredefinedMenuItem::separator(),
         &item("settings", "Settings…".into()),
         &item("quit", "Quit Oculi".into()),
     ])?;
+    let primary = commands.clone();
     MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event: MenuEvent| {
         let command = match event.id.as_ref() {
             "capture" => Command::Capture,
@@ -258,20 +261,16 @@ fn tray(
             "sources" => Command::ToggleSources,
             "settings" => Command::Settings,
             "quit" => Command::Quit,
-            id if id.starts_with(send::MENU_PREFIX) => match send::Command::chosen(id) {
-                Some(command) => Command::Send(command),
-                None => return,
-            },
             id if id.starts_with("pin:") => Command::PinMenu(id.to_string()),
             _ => return,
         };
         let _ = commands.try_send(command);
     })));
-    Ok(TrayIconBuilder::new()
-        .with_icon_templated(tray_icon_image()?)
-        .with_tooltip("Oculi")
-        .with_menu(Box::new(menu))
-        .build()?)
+    Ok(corporis_tray::native_menu("Oculi", menu, move || {
+        let _ = primary.try_send(Command::Capture);
+    })
+    .with_icon_templated(tray_icon_image()?)
+    .build()?)
 }
 
 /// The menu bar wants a one-colour template: the logo's silhouette, taken
@@ -286,36 +285,6 @@ fn tray_icon_image() -> Result<Icon, Box<dyn std::error::Error>> {
         p[2] = 0;
     }
     Ok(Icon::from_rgba(rgba, w, h)?)
-}
-
-fn hotkey(commands: async_channel::Sender<Command>) -> Option<GlobalHotKeyManager> {
-    let manager = GlobalHotKeyManager::new()
-        .inspect_err(|error| tracing::error!(%error, "no global shortcut"))
-        .ok()?;
-    let keys = [
-        (HotKey::new(Some(Modifiers::ALT), Code::KeyC), HOTKEY_TITLE),
-        (HotKey::new(Some(Modifiers::ALT), Code::KeyV), PIN_HOTKEY_TITLE),
-        (HotKey::new(Some(Modifiers::ALT), Code::KeyH), HIDE_PINS_TITLE),
-    ];
-    for (key, title) in keys {
-        if let Err(error) = manager.register(key) {
-            tracing::error!(%error, "cannot register {title}; the menu still does it");
-        }
-    }
-    let ids = keys.map(|(k, _)| k.id());
-    GlobalHotKeyEvent::set_event_handler(Some(move |event: GlobalHotKeyEvent| {
-        if event.state() != HotKeyState::Pressed {
-            return;
-        }
-        let command = match ids.iter().position(|id| *id == event.id()) {
-            Some(0) => Command::Capture,
-            Some(1) => Command::PinClipboard,
-            Some(2) => Command::TogglePins,
-            _ => return,
-        };
-        let _ = commands.try_send(command);
-    }));
-    Some(manager)
 }
 
 fn capture(cx: &mut App) {
@@ -371,8 +340,10 @@ fn capture(cx: &mut App) {
         });
         match opened {
             Ok(handle) => {
-                let _ = handle.update(cx, |_, window, _| {
+                let _ = handle.update(cx, |_, window, context| {
                     platform::show_over_everything(window, display, i == focused);
+                    #[cfg(target_os = "macos")]
+                    platform::capture_return(window, context);
                 });
                 windows.push(handle);
             }
@@ -394,37 +365,24 @@ fn finish(outcome: Outcome, window: Option<oculi_capture::WindowArea>, cx: &mut 
     let session = std::mem::take(cx.global_mut::<Session>());
     let at = session.1.unwrap_or_else(chrono::Local::now);
     for handle in session.0 {
-        let _ = handle.update(cx, |_, window, _| window.remove_window());
+        if let Err(error) = handle.update(cx, |_, window, _| {
+            window.remove_window();
+        }) {
+            tracing::warn!(%error, "closing overlay");
+        }
     }
     let seen = match outcome {
         Outcome::Cancel => None,
         _ => sources::seen(window.as_ref(), session.2, cx),
     };
-    // First, so that nothing that follows can lose it.
-    match &outcome {
-        Outcome::Cancel => {}
-        Outcome::Send(image) => send::explicit(image, at, seen.clone(), cx),
-        Outcome::Copy(image, _) | Outcome::Save(image, _) => {
-            send::automatic(image, at, seen.clone(), cx);
-        }
-        Outcome::Pin { image, shapes, .. } if shapes.is_empty() => {
-            send::automatic(image, at, seen.clone(), cx);
-        }
-        Outcome::Pin { image, shapes, .. } => {
-            let flat =
-                oculi_render::flatten(image, None, Default::default(), shapes, Default::default());
-            send::automatic(&flat, at, seen.clone(), cx);
-        }
-    }
-    // As Cerebri's NewSource, for the pasteboard and the saved file.
-    let source = seen.map(|seen| oculi_send::Source {
+    let source = seen.map(|seen| oculi_core::source::Source {
         client: "oculi".into(),
         captured_at: at.to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
-        intent: oculi_send::Intent::Automatic,
+        intent: oculi_core::source::Intent::Automatic,
         seen,
     });
     match outcome {
-        Outcome::Cancel | Outcome::Send(_) => {}
+        Outcome::Cancel => {}
         Outcome::Copy(image, scale) => copy_with(&styled(image, scale, cx), source.as_ref(), cx),
         Outcome::Save(image, scale) => save_with(styled(image, scale, cx), source.as_ref(), cx),
         Outcome::Pin { image, shapes, at, scale } => {
@@ -458,13 +416,15 @@ pub(crate) fn copy(image: &RgbaImage, cx: &mut App) {
     copy_with(image, None, cx);
 }
 
-/// With where it came from beside it, for Hepatis and Cerebri to keep.
-pub(crate) fn copy_with(image: &RgbaImage, source: Option<&oculi_send::Source>, cx: &mut App) {
+/// Publish one image with optional provenance.
+pub(crate) fn copy_with(
+    image: &RgbaImage,
+    source: Option<&oculi_core::source::Source>,
+    cx: &mut App,
+) {
     let bytes = png(image);
     let json = source.and_then(|s| serde_json::to_vec(s).ok());
-    let written = json.is_some_and(|json| {
-        platform::copy_png_with(&bytes, oculi_core::source::PASTEBOARD_TYPE, &json)
-    });
+    let written = platform::copy_png_with(&bytes, json.as_deref());
     if !written {
         let png = gpui::Image::from_bytes(gpui::ImageFormat::Png, bytes);
         cx.write_to_clipboard(gpui::ClipboardItem::new_image(&png));
@@ -494,7 +454,11 @@ fn pictures() -> PathBuf {
 }
 
 /// With where it came from inside the PNG (SOURCE-006).
-pub(crate) fn save_with(image: RgbaImage, source: Option<&oculi_send::Source>, cx: &mut App) {
+pub(crate) fn save_with(
+    image: RgbaImage,
+    source: Option<&oculi_core::source::Source>,
+    cx: &mut App,
+) {
     let text = source.and_then(|s| serde_json::to_string(s).ok());
     cx.activate(true);
     let chosen = cx.prompt_for_new_path(&pictures(), Some(&file_name()));

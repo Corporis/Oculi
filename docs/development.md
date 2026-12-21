@@ -33,7 +33,6 @@ crates/oculi-capture  freeze displays and list windows (xcap); no UI toolkit
 crates/oculi-render   draw markup, filters and crops into pixels; no UI toolkit
 crates/oculi-plugin   what a plugin adds and is given: data only; no UI toolkit
 crates/oculi-models   download, check and delete the models plugins name; no UI toolkit
-crates/oculi-send     the queue that sends captures to a destination; no UI toolkit
 crates/oculi-ui       the GPUI overlay, pins and markup bars
 plugins/ocr           text recognition; links no UI toolkit, named only in app/src/builtins.rs
 app/                  menu bar, global shortcuts, single instance, CLI; unsafe only in app/src/platform

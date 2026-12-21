@@ -43,7 +43,7 @@ note = "Search, QR, open-with, live pin, record, long capture, translate: later 
 id = "CAP-COPY-001"
 title = "⌘C or double click copies the selection as PNG and closes"
 status = "done"
-note = "Enter runs OCR, as in eSearch; with no plugin that answers to it, Enter copies."
+note = "Enter always copies the image. Plugins run only on explicit request."
 evidence = "overlay::tests::without_a_plugin_enter_copies_the_image"
 
 [[feature]]
@@ -195,7 +195,7 @@ evidence = "oculi-render tests::the_magnifier_copies_its_source_enlarged"
 
 [[feature]]
 id = "OCR-001"
-title = "Enter or the tool bar reads the selection as it looks, in a process of its own that Escape stops"
+title = "O or the plugin button reads the selection as it looks, in a process of its own that Escape stops"
 status = "done"
 evidence = "overlay::tests::escape_leaves_the_text_then_the_capture, worker::tests"
 
@@ -207,15 +207,15 @@ evidence = "reading::tests, overlay::tests::text_is_picked_where_the_selection_p
 
 [[feature]]
 id = "OCR-COPY-001"
-title = "Enter copies the picked text or all of it, ⌘C the picked text or the image; both close"
+title = "Enter copies the image. ⌘C copies picked text or the image."
 status = "done"
-evidence = "overlay::tests::enter_takes_only_what_is_picked, the_copy_key_copies_the_image_until_text_is_picked"
+evidence = "overlay::tests::enter_copies_the_image_even_with_text_selected, the_copy_key_copies_the_image_until_text_is_picked"
 
 [[feature]]
 id = "OCR-SYSTEM-001"
-title = "The system's recogniser reads with nothing to download, and is made ready when Oculi starts"
+title = "The system's recogniser reads with nothing to download, only when requested"
 status = "done"
-evidence = "platform::vision::tests::every_character_is_where_it_is_drawn, oculi-plugin-ocr tests::warming_reads_the_sample"
+evidence = "platform::vision::tests::every_character_is_where_it_is_drawn, oculi-plugin-ocr tests::preparing_plugins_does_not_read_pixels"
 note = "macOS only; Windows.Media.Ocr later."
 
 [[feature]]
@@ -223,36 +223,6 @@ id = "OCR-MODEL-001"
 title = "PP-OCRv6 small on request: size shown first, progress, cancel, SHA-256, delete; in Settings only, and used from the next reading on"
 status = "done"
 evidence = "oculi-models tests, settings::tests::a_model_is_downloaded_cancelled_and_deleted_here, a_failed_download_can_be_tried_again"
-
-[[feature]]
-id = "SEND-001"
-title = "Send finished captures to a destination that speaks the Cerebri API; nothing shows until one is connected"
-status = "done"
-evidence = "oculi-send tests/queue.rs"
-
-[[feature]]
-id = "SEND-002"
-title = "Captures wait on disk while the destination is away, then arrive once; they can be retried, exported or discarded"
-status = "done"
-evidence = "queue.rs::a_capture_waits_for_the_destination_and_arrives_once, ::the_queue_survives_a_restart_and_keeps_its_keys"
-
-[[feature]]
-id = "SEND-003"
-title = "⌘D or the bookmark button sends on purpose, from a capture or a pin"
-status = "partial"
-evidence = "overlay::tests::captures_are_sent_only_with_a_destination_and_text_never_stands_in_the_way"
-note = "The key is tested; not yet tried by hand on screen."
-
-[[feature]]
-id = "SEND-004"
-title = "App and window names are sent unless turned off; the token is in the Keychain"
-status = "done"
-evidence = "queue.rs::the_request_has_the_published_shape"
-note = "With Record Where Captures Come From (SOURCE-001), on by default, which took over Include App and Window Names."
-
-# Where a capture comes from: Oculi records what it sees at capture and never
-# guesses; Cerebri keeps it as it came. Shape: NewSource in Cerebri's
-# spec/api-v1.yaml, on the pasteboard as dev.corporis.source (its provenance.md).
 
 [[feature]]
 id = "SOURCE-001"
@@ -270,25 +240,25 @@ note = "Skim (file and page) and Preview (file) through AppleScript. Readers wit
 
 [[feature]]
 id = "SOURCE-003"
-title = "Copying puts dev.corporis.source beside the PNG, so Hepatis keeps where it came from"
+title = "Copying puts dev.corporis.source beside the PNG"
 status = "partial"
 note = "platform::copy_png_with, with NewSource as JSON. Not yet tried by hand."
 
 [[feature]]
 id = "SOURCE-004"
-title = "Sending to Cerebri carries the same source: document, page and observed_by beside app and window"
+title = "The pasteboard source includes document, page and observed_by beside app and window"
 status = "done"
-evidence = "queue.rs::the_request_has_the_published_shape"
+evidence = "oculi-core source::tests::source_has_the_pasteboard_shape"
 
 [[feature]]
 id = "SOURCE-005"
 title = "A pin shows where its capture came from and opens it"
 status = "partial"
-note = "Open Original in the pin's menu, for a web page or a PDF file, never an app. Copy, Save As and Save to Cerebri from a pin carry the source. Pins from the clipboard or a file have none yet. Not yet tried by hand."
+note = "Open Original in the pin's menu, for a web page or a PDF file, never an app. Copy and Save As from a pin carry the source. Pins from the clipboard or a file have none yet. Not yet tried by hand."
 
 [[feature]]
 id = "SOURCE-006"
 title = "A saved PNG carries its source in an iTXt chunk, so an imported old capture still has it"
 status = "partial"
 evidence = "oculi-core source::tests::a_saved_png_keeps_its_source"
-note = "P2 in the brief; helps Cerebri's PROV-INFER-001."
+note = "P2 in the brief."

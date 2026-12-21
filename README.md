@@ -25,7 +25,7 @@
 
 ## One key, then exactly what you meant
 
-Press **⌥C** from anywhere. Every display freezes under a selection you can
+Set the three global shortcuts in **Settings → General → Shortcuts**. By default, press **⌥C** from anywhere. Every display freezes under a selection you can
 draw, resize and nudge to the pixel. Hover a window to take it whole. The size
 bar shows exactly where you are, and takes arithmetic like `1920/2`; a loupe
 follows the pointer with its colour in HEX, RGB, OKLCH and seven more formats.
@@ -40,10 +40,10 @@ it later, even after the capture became a pin. Then copy it, save it, or pin it.
 
 ## Text you can select
 
-Press **Enter** and the text in your selection becomes real text: drag over it
+Press **O** or click **Read text** to recognise text in your selection. Drag over it
 on the picture itself, as in a document, and copy what you need. It runs on
 your Mac with macOS's own recogniser, or with PP-OCRv6 for more accuracy, a
-31 MB download made only when you ask for it in Settings. Nothing is uploaded.
+31 MB download available in **Settings → Plugins → OCR**. Nothing is uploaded.
 
 <p align="center">
   <img src="docs/media/text.png" alt="The text of a paragraph recognised in place, ready to be dragged over and copied" width="100%" />
@@ -53,7 +53,7 @@ your Mac with macOS's own recogniser, or with PP-OCRv6 for more accuracy, a
 
 A pin keeps an image above every window while you work: the chart you are
 describing, the error you are fixing, the numbers you are typing in. Pin a
-selection with **⌘P**, whatever is on the clipboard with **⌥V**, or a file.
+selection with **⌘P**, whatever is on the clipboard with **⌥⇧V**, or a file.
 Zoom it, fade it, crop it, rotate it, mark it up, or let clicks pass through it.
 
 <p align="center">
@@ -64,9 +64,8 @@ Zoom it, fade it, crop it, rotate it, mark it up, or let clicks pass through it.
 
 With **Record Where Captures Come From** (on by default, off in the menu), a
 capture of a browser keeps the page's address, and one of a PDF in Skim or
-Preview keeps the file and the page. It goes with the image to the clipboard,
-inside the saved PNG, and to [Cerebri](https://github.com/Corporis/Cerebri),
-the app that keeps your captures and finds them by the text in them. Oculi
+Preview keeps the file and the page. It goes with the image to the clipboard
+and inside the saved PNG. Oculi
 never guesses: an address is kept only when it belongs to the window you
 captured.
 
@@ -76,6 +75,7 @@ captured.
 
 - **Offline.** Capture, markup and text recognition all happen on your Mac.
 - **No account.** Oculi lives in the menu bar and asks nothing of you.
+  Click its icon to start a capture. Right-click for Settings and other commands.
 - **Models only when you ask.** Every download is made from Settings, checked against its SHA-256, and removable there.
 - **Open source.** MIT, written natively in Rust with [GPUI](https://www.gpui.rs).
 
@@ -90,10 +90,9 @@ captured.
 |---|---|
 | ⌥C | Capture (global) |
 | Esc | Close |
-| Enter | Read the text in the selection |
-| ⌘C · double click | Copy the selection as PNG |
+| O | Read the text in the selection |
+| Enter · ⌘C · double click | Copy the selection as PNG |
 | ⌘P | Pin the selection where it is |
-| ⌘D | Send to Cerebri, once connected |
 | ⌘S | Save as `Oculi-YYYY-MM-DD-HH-mm-ss-S.png` (Pictures by default) |
 | ⌘A | Select the whole display |
 | Arrows | Move the edge under the pointer or the selection; ⌃ for 5 px, ⇧ for 10 px |
@@ -111,7 +110,7 @@ captured.
 | Drag | Pick text; off the text, a drag still changes the selection |
 | Double click · triple click | Pick a word · a whole row |
 | ⌘A | Pick all the text |
-| Enter | Copy the picked text, or all of it, and close |
+| Enter | Copy the image and close |
 | ⌘C | Copy the picked text; with none picked, the image |
 | Esc | Leave the text, then the capture |
 
@@ -139,7 +138,7 @@ captured.
 
 | Key | Does |
 |---|---|
-| ⌥V | Pin the clipboard (global) |
+| ⌥⇧V | Pin the clipboard (global) |
 | ⌥H | Hide or show every pin (global) |
 | Drag | Move |
 | Wheel · + / - | Zoom; 0 is 100% |
@@ -163,9 +162,7 @@ git clone https://github.com/Corporis/Oculi && cd Oculi
 ```
 
 The first time, macOS asks for **Screen Recording** permission; allow it, then
-quit and reopen Oculi. To connect [Cerebri](https://github.com/Corporis/Cerebri),
-create a token there with **Copy Connection**, then choose **Cerebri › Connect
-from Clipboard** in Oculi's menu.
+quit and reopen Oculi. Press Return to copy the selection and close the overlay.
 
 From the command line:
 

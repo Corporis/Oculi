@@ -7,7 +7,7 @@
 
 mod paddle;
 
-use oculi_plugin::{Action, Error, Line, Models, Output, Plugin, RgbaImage, Text, image};
+use oculi_plugin::{Action, Error, Line, Models, Output, Plugin, RgbaImage, Text};
 
 /// The operating system's engine, given by the app: calling it is `unsafe`,
 /// which only the app's platform layer does.
@@ -22,16 +22,19 @@ pub struct Ocr {
 }
 
 const OCR: &str = "ocr";
-/// A line of Chinese and one of English, for [`Plugin::warm`].
-const SAMPLE: &[u8] = include_bytes!("sample.png");
-
 impl Plugin for Ocr {
     fn id(&self) -> &'static str {
         "ocr"
     }
 
     fn actions(&self) -> &'static [Action] {
-        &[Action { id: OCR, label: "Read text", on_enter: true, model: Some(&paddle::MODEL) }]
+        &[Action {
+            id: OCR,
+            label: "Read text",
+            icon: include_bytes!("ocr.svg"),
+            shortcut: Some("o"),
+            model: Some(&paddle::MODEL),
+        }]
     }
 
     fn run(&self, action: &str, image: &RgbaImage, models: &Models) -> Result<Output, Error> {
@@ -46,14 +49,6 @@ impl Plugin for Ocr {
             }
         };
         Ok(Output::Text(Text::new(engine, lines)))
-    }
-
-    /// macOS compiles its recogniser the first time an app uses it, which
-    /// takes up to a minute, and keeps the result. PP-OCRv6 has no such step.
-    fn warm(&self) -> Result<(), Error> {
-        let Some(system) = &self.system else { return Ok(()) };
-        let sample = image::load_from_memory(SAMPLE).map_err(|e| Error::Failed(e.to_string()))?;
-        (system.read)(&sample.into_rgba8()).map(|_| ()).map_err(Error::Failed)
     }
 }
 
@@ -82,13 +77,9 @@ mod tests {
     }
 
     #[test]
-    fn warming_reads_the_sample() {
-        let sees = |image: &RgbaImage| {
-            assert!(image.width() > 100);
-            Ok(vec![])
-        };
-        Ocr { system: Some(System { name: "System", read: sees }) }.warm().unwrap();
-        Ocr { system: None }.warm().unwrap();
+    fn preparing_plugins_does_not_read_pixels() {
+        let system = System { name: "System", read: |_| panic!("OCR needs an explicit action") };
+        Ocr { system: Some(system) }.warm().unwrap();
     }
 
     #[test]

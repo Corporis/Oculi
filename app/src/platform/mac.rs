@@ -56,33 +56,6 @@ pub fn reduce_transparency() -> bool {
     NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency()
 }
 
-/// A question with one action and Cancel, in a process of its own so that no
-/// window of ours waits inside a modal loop. Blocks; call it off the main
-/// thread.
-pub fn ask(title: &str, text: &str, action: &str) -> bool {
-    alert(
-        "display alert (item 1 of a) message (item 2 of a) buttons {\"Cancel\", item 3 of a} \
-         default button 1 cancel button 1",
-        &[title, text, action],
-    )
-}
-
-/// A message to read. Blocks as well.
-pub fn tell(title: &str, text: &str) {
-    alert("display alert (item 1 of a) message (item 2 of a) buttons {\"OK\"}", &[title, text]);
-}
-
-/// The texts travel as arguments, never as script.
-fn alert(script: &str, texts: &[&str]) -> bool {
-    std::process::Command::new("/usr/bin/osascript")
-        .args(["-e", "on run a", "-e", script, "-e", "end run", "--"])
-        .args(texts)
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success())
-}
-
 /// The pointer in global points, top-left origin (the space displays are
 /// laid out in).
 pub fn pointer() -> Option<(f64, f64)> {
@@ -178,6 +151,49 @@ pub fn show_over_everything(window: &impl HasWindowHandle, frame: [f32; 4], focu
     w.makeFirstResponder(Some(view));
 }
 
+/// Handle Return before AppKit text input, only in this capture panel.
+/// Queue completion outside sendEvent so closing the panel cannot re-enter it.
+pub fn capture_return(window: &impl HasWindowHandle, cx: &mut gpui::Context<oculi_ui::Overlay>) {
+    use objc2_app_kit::{NSEvent, NSEventMask, NSEventModifierFlags as Flags};
+    use std::ptr::NonNull;
+    let Some(panel) = ns_window(window) else { return };
+    let number = panel.windowNumber();
+    let (tx, rx) = async_channel::bounded(1);
+    let handler = block2::RcBlock::new(move |raw: NonNull<NSEvent>| {
+        // SAFETY: AppKit provides a live key-down event during the callback.
+        let event = unsafe { raw.as_ref() };
+        if event.windowNumber() == number
+            && matches!(event.keyCode(), 36 | 76)
+            && !event
+                .modifierFlags()
+                .intersects(Flags::Shift | Flags::Command | Flags::Control | Flags::Option)
+            && tx.try_send(()).is_ok()
+        {
+            return std::ptr::null_mut();
+        }
+        raw.as_ptr()
+    });
+    // SAFETY: installed and removed on the GPUI main thread. AppKit copies the block.
+    let Some(token) = (unsafe {
+        NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::KeyDown, &handler)
+    }) else {
+        return;
+    };
+    cx.on_release(move |_, _| {
+        // SAFETY: this is the token returned above, removed exactly once.
+        unsafe { NSEvent::removeMonitor(&token) };
+    })
+    .detach();
+    cx.spawn(async move |overlay, cx| {
+        while rx.recv().await.is_ok() {
+            if overlay.update(cx, |view, cx| view.copy(cx)).is_err() {
+                break;
+            }
+        }
+    })
+    .detach();
+}
+
 pub fn set_passthrough(window: &impl HasWindowHandle, on: bool) {
     if let Some(w) = ns_window(window) {
         w.setIgnoresMouseEvents(on);
@@ -215,15 +231,22 @@ pub fn set_visible(window: &impl HasWindowHandle, on: bool) {
 
 // The pasteboard, for what GPUI cannot put on it.
 
-/// Puts a PNG on the general pasteboard with one more type beside it, such as
-/// `dev.corporis.source`. False if the pasteboard refused either.
-pub fn copy_png_with(png: &[u8], kind: &str, data: &[u8]) -> bool {
-    use objc2_app_kit::NSPasteboard;
-    use objc2_foundation::NSData;
+/// Publish all representations together so a watcher never reads a partial item.
+pub fn copy_png_with(png: &[u8], source: Option<&[u8]>) -> bool {
+    use objc2::runtime::ProtocolObject;
+    use objc2_app_kit::{NSPasteboard, NSPasteboardItem, NSPasteboardWriting};
+    use objc2_foundation::{NSArray, NSData};
+    let item = NSPasteboardItem::new();
+    let put = |kind: &str, data: &[u8]| {
+        item.setData_forType(&NSData::with_bytes(data), &NSString::from_str(kind))
+    };
+    if !put("public.png", png)
+        || source.is_some_and(|s| !put(oculi_core::source::PASTEBOARD_TYPE, s))
+    {
+        return false;
+    }
+    let object: &ProtocolObject<dyn NSPasteboardWriting> = ProtocolObject::from_ref(&*item);
     let board = NSPasteboard::generalPasteboard();
     board.clearContents();
-    let image =
-        board.setData_forType(Some(&NSData::with_bytes(png)), &NSString::from_str("public.png"));
-    let extra = board.setData_forType(Some(&NSData::with_bytes(data)), &NSString::from_str(kind));
-    image && extra
+    board.writeObjects(&NSArray::from_slice(&[object]))
 }

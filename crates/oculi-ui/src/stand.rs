@@ -12,7 +12,13 @@ use oculi_plugin::{Action, Model, Output};
 use crate::host::{Host, ModelState, PluginAction};
 
 pub static MODEL: Model = Model { id: "m", label: "Better", note: "", files: &[] };
-pub static READ: Action = Action { id: "ocr", label: "Read", on_enter: true, model: Some(&MODEL) };
+pub static READ: Action = Action {
+    id: "ocr",
+    label: "Read",
+    icon: include_bytes!("../icons/plugins.svg"),
+    shortcut: Some("o"),
+    model: Some(&MODEL),
+};
 
 pub struct Stand {
     pub actions: Vec<PluginAction>,

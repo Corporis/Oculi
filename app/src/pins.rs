@@ -1,4 +1,4 @@
-//! Every pin, and what acts on several at once: the clipboard pin (⌥V),
+//! Every pin, and what acts on several at once: the clipboard pin (⌥⇧V),
 //! hide and show all (⌥H), close all, the batch of ⇧-clicked pins, and
 //! each pin's menu.
 
@@ -22,7 +22,7 @@ pub struct Pins {
     next: u64,
     hidden: bool,
     /// Where each pinned capture came from, if the user wants sources.
-    sources: HashMap<u64, oculi_send::Source>,
+    sources: HashMap<u64, oculi_core::source::Source>,
 }
 
 impl Global for Pins {}
@@ -59,7 +59,7 @@ pub fn open(
     shapes: Vec<Shape>,
     at: (f32, f32),
     scale: f32,
-    source: Option<oculi_send::Source>,
+    source: Option<oculi_core::source::Source>,
     cx: &mut App,
 ) {
     let id = {
@@ -157,10 +157,6 @@ fn on_event(id: u64, event: PinEvent, cx: &mut App) {
             let source = cx.global::<Pins>().sources.get(&id).cloned();
             crate::save_with(crate::styled(image, scale, cx), source.as_ref(), cx);
         }
-        PinEvent::Send(image) => {
-            let seen = cx.global::<Pins>().sources.get(&id).map(|s| s.seen.clone());
-            crate::send::explicit(&image, chrono::Local::now(), seen, cx);
-        }
         PinEvent::ToggleSelected => {
             if let Some(h) = handle(id, cx) {
                 let _ = h.update(cx, |v, _, cx| {
@@ -222,7 +218,6 @@ fn show_menu(id: u64, cx: &mut App) {
     let Ok(view) = h.read(cx) else { return };
     let pin = view.pin().clone();
     let batch = targets(id, cx).len();
-    let can_send = cx.global::<oculi_ui::CanSend>().0;
     let has_original = original(id, cx).is_some();
     let menu = Menu::new();
     let opacity = Submenu::with_items(
@@ -245,9 +240,6 @@ fn show_menu(id: u64, cx: &mut App) {
     let built = (|| -> Result<(), tray_icon::menu::Error> {
         let (opacity, turn) = (opacity?, turn?);
         menu.append_items(&[&item(id, "copy", "Copy  ⌘C"), &item(id, "save", "Save As…  ⌘S")])?;
-        if can_send {
-            menu.append(&item(id, "send", "Save to Cerebri  ⌘D"))?;
-        }
         if has_original {
             menu.append(&item(id, "original", "Open Original"))?;
         }
@@ -270,7 +262,11 @@ fn show_menu(id: u64, cx: &mut App) {
             &item(id, "zoom100", "Zoom to 100%  0"),
             &check(id, "thumbnail", "Thumbnail  Double Click", pin.thumbnail),
             &PredefinedMenuItem::separator(),
-            &item(id, "hide", "Hide All Pins  ⌥H"),
+            &item(
+                id,
+                "hide",
+                &format!("Hide All Pins  {}", cx.global::<crate::Shortcuts>().label(2)),
+            ),
             &item(id, "close", &close_label),
         ])
     })();
@@ -291,7 +287,6 @@ pub fn menu_chosen(menu_id: &str, cx: &mut App) {
     let action = match name {
         "copy" => PinAction::Copy,
         "save" => PinAction::Save,
-        "send" => PinAction::Send,
         "annotate" => PinAction::Annotate,
         "crop" => PinAction::Crop,
         "uncrop" => PinAction::Uncrop,
@@ -358,7 +353,7 @@ pub fn from_file(file: &std::path::Path, cx: &mut App) {
     }
 }
 
-/// ⌥V: pin what the clipboard holds — an image, an image file, or text as
+/// ⌥⇧V: pin what the clipboard holds — an image, an image file, or text as
 /// a card — at the pointer.
 pub fn from_clipboard(cx: &mut App) {
     let Some(item) = cx.read_from_clipboard() else { return };

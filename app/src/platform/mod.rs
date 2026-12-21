@@ -25,10 +25,6 @@ mod other {
     pub fn reduce_transparency() -> bool {
         false
     }
-    pub fn ask(_: &str, _: &str, _: &str) -> bool {
-        false
-    }
-    pub fn tell(_: &str, _: &str) {}
     pub fn pointer() -> Option<(f64, f64)> {
         None
     }
@@ -45,7 +41,7 @@ mod other {
     pub fn set_shadow(_: &impl raw_window_handle::HasWindowHandle, _: bool) {}
     pub fn set_visible(_: &impl raw_window_handle::HasWindowHandle, _: bool) {}
     pub fn show_menu(_: &impl raw_window_handle::HasWindowHandle, _: &tray_icon::menu::Menu) {}
-    pub fn copy_png_with(_: &[u8], _: &str, _: &[u8]) -> bool {
+    pub fn copy_png_with(_: &[u8], _: Option<&[u8]>) -> bool {
         false
     }
 }

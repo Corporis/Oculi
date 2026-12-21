@@ -20,12 +20,14 @@ pub use text::{Line, Text};
 /// A button on the capture's tool bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Action {
-    /// Which of the tool bar's buttons it is (`oculi_ui::SLOTS`),
-    /// so also unique.
+    /// Unique across built-in buttons and plugin actions.
     pub id: &'static str,
     pub label: &'static str,
-    /// Enter runs this action instead of copying the image.
-    pub on_enter: bool,
+    /// Monochrome SVG for the capture toolbar.
+    pub icon: &'static [u8],
+    /// Optional capture-only binding, for example "o" or "cmd-shift-j".
+    /// Built-in shortcuts and text editing take precedence.
+    pub shortcut: Option<&'static str>,
     /// The model that makes this action better, or that it needs.
     pub model: Option<&'static Model>,
 }

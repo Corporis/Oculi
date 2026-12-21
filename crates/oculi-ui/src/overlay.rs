@@ -39,8 +39,6 @@ pub enum Outcome {
     /// The image and the display's pixels per point.
     Copy(RgbaImage, f32),
     Save(RgbaImage, f32),
-    /// Send it to the destination, on purpose.
-    Send(RgbaImage),
     /// Pin the selection: its pixels, its markup (in its own pixels), its
     /// top left in global points and the display's scale.
     Pin {
@@ -225,7 +223,9 @@ impl Overlay {
             && p.y <= r.bottom() as f32
     }
 
-    fn copy(&mut self, cx: &mut Context<Self>) {
+    pub fn copy(&mut self, cx: &mut Context<Self>) {
+        self.commit_edit();
+        self.ann.settle();
         if let Some(image) = self.selected_image() {
             self.finish(Outcome::Copy(image, self.scale()), cx);
         }
@@ -237,13 +237,6 @@ impl Overlay {
         }
     }
 
-    fn send(&mut self, cx: &mut Context<Self>) {
-        self.ann.settle();
-        if let Some(image) = self.selected_image() {
-            self.finish(Outcome::Send(image), cx);
-        }
-    }
-
     /// A tool bar button was pressed.
     pub(crate) fn pressed(&mut self, press: Press, cx: &mut Context<Self>) {
         match press {
@@ -251,7 +244,6 @@ impl Overlay {
             Press::Copy => self.copy(cx),
             Press::Save => self.save(cx),
             Press::Pin => self.pin(cx),
-            Press::Send => self.send(cx),
             Press::Run(action) => self.run(action, cx),
             Press::Later => self.note = Some("Coming in a later version".into()),
         }
@@ -279,7 +271,8 @@ impl Overlay {
 
     // Pointer.
 
-    fn mouse_down(&mut self, e: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn mouse_down(&mut self, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus, cx);
         self.commit_edit();
         self.note = None;
         self.all_formats = None;
@@ -358,6 +351,11 @@ impl Overlay {
     fn key_down(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let k = &e.keystroke;
         let m = k.modifiers;
+        if k.key == "enter" && !m.platform && !m.shift {
+            cx.stop_propagation();
+            self.copy(cx);
+            return;
+        }
         if self.editing.is_some() {
             self.edit_key(k.key.as_str(), k.key_char.as_deref(), m);
             cx.notify();
@@ -395,11 +393,9 @@ impl Overlay {
             ("escape", _) if self.reader.is_some() => self.reader = None,
             ("escape", _) => self.finish(Outcome::Cancel, cx),
             ("c", true) => self.copy_picked(cx),
-            ("enter", false) => self.enter(cx),
             ("s", true) => self.save(cx),
             ("p", true) => self.pin(cx),
             ("a", true) if self.pick_all() => {}
-            ("d", true) if crate::can_send(cx) => self.send(cx),
             ("a", true) => self.selection.select_all(),
             ("s", false) => self.selection.reset(),
             ("k", false) => {
@@ -411,6 +407,23 @@ impl Overlay {
             ("down", false) => self.nudge(Direction::Down, step),
             ("left", false) => self.nudge(Direction::Left, step),
             ("right", false) => self.nudge(Direction::Right, step),
+            _ if !e.is_held && !self.ann.typing() => {
+                let Some(action) = self
+                    .actions
+                    .iter()
+                    .find(|a| {
+                        a.action
+                            .shortcut
+                            .and_then(|s| gpui::Keystroke::parse(s).ok())
+                            .is_some_and(|key| key.key == k.key && key.modifiers == m)
+                    })
+                    .copied()
+                else {
+                    return;
+                };
+                self.pressed(Press::Run(action), cx);
+                return;
+            }
             _ => return,
         }
         cx.notify();
@@ -805,7 +818,7 @@ impl Overlay {
     /// What goes below the selection (above it, or inside its bottom, when
     /// there is no room): what a plugin read, then the markup bars.
     fn below(&self, r: Rect, vw: f32, vh: f32, pal: Palette, cx: &mut Context<Self>) -> Div {
-        let strip = self.reader.as_ref().map(|reader| self.strip(reader, pal, cx));
+        let strip = self.reader.as_ref().and_then(|reader| self.strip(reader, pal));
         let bars = !self.selection.is_detecting() || !self.selection.is_whole();
         let width = annotate::bars_width();
         let height = match (strip.is_some(), bars) {

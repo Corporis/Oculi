@@ -1,11 +1,11 @@
 //! What each section of Settings holds.
 
 use gpui::{AnyElement, Context, FontWeight, div, img, prelude::*, px};
-use oculi_plugin::{Action, Model};
+use oculi_plugin::Model;
 
 use super::{
     Settings,
-    controls::{FOOTNOTE, Group, button, detail, value},
+    controls::{FOOTNOTE, Group, button, detail, line},
     theme::Theme,
 };
 use crate::host::ModelState;
@@ -27,25 +27,64 @@ impl Settings {
                  open Oculi again. If it is already on, remove Oculi from the list and add it back.",
             );
         }
-        let shortcuts =
-            self.info.shortcuts.iter().fold(Group::new("Shortcuts"), |group, (name, keys)| {
-                group.row(value(*name, *keys, theme))
+        let mut shortcuts = Group::new("Shortcuts");
+        for (i, (id, name)) in [
+            ("capture-key", "Capture"),
+            ("pin-key", "Pin from clipboard"),
+            ("hide-key", "Hide or show all pins"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let active = self.recording == Some(i);
+            let label =
+                if active { "Press keys…".into() } else { self.info.shortcuts[i].clone() };
+            let record = button(id, label, theme, cx, move |this, cx| {
+                this.recording = (!active).then_some(i);
+                this.shortcut_error = None;
+                cx.notify();
             });
+            shortcuts = shortcuts.row(line().child(div().flex_1().child(name)).child(record));
+        }
+        if let Some(error) = &self.shortcut_error {
+            shortcuts = shortcuts.warning(error.clone());
+        } else if self.recording.is_some() {
+            shortcuts = shortcuts.note("Press a shortcut with ⌥, ⌘ or ⌃. Press Esc to cancel.");
+        }
         vec![access.render(theme), shortcuts.render(theme)]
     }
 
-    /// The models plugins can use, under the action each is for.
-    pub(super) fn models(&self, theme: Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let wanted: Vec<_> = self.wanted().collect();
-        wanted
-            .into_iter()
-            .map(|(action, model)| self.model(action, model, theme, cx).render(theme))
+    /// Each plugin owns a section, including actions without a model.
+    pub(super) fn plugins(&self, theme: Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let actions = self.host.actions();
+        actions
+            .chunk_by(|a, b| a.plugin == b.plugin)
+            .map(|actions| {
+                let mut group = Group::new(actions[0].plugin.to_uppercase());
+                for a in actions {
+                    let mut row = line().child(div().flex_1().child(a.action.label));
+                    if let Some(key) =
+                        a.action.shortcut.and_then(|s| gpui::Keystroke::parse(s).ok())
+                    {
+                        row = row.child(
+                            div()
+                                .text_color(theme.secondary)
+                                .child(key.display(gpui::OperatingSystem::Mac).to_string()),
+                        );
+                    }
+                    group = group.row(row);
+                }
+                for model in actions.iter().filter_map(|a| a.action.model) {
+                    group = self.model(group, model, theme, cx);
+                }
+                group.render(theme)
+            })
             .collect()
     }
 
     fn model(
         &self,
-        action: &'static Action,
+        group: Group,
         model: &'static Model,
         theme: Theme,
         cx: &mut Context<Self>,
@@ -71,9 +110,7 @@ impl Settings {
             }
             cx.notify();
         });
-        let group = Group::new(action.label)
-            .row(detail(model.label, said, theme).child(act))
-            .note(model.note);
+        let group = group.row(detail(model.label, said, theme).child(act)).note(model.note);
         match state {
             ModelState::Failed(why) => group.warning(why),
             _ => group,
@@ -93,8 +130,8 @@ impl Settings {
             .child(quiet(format!("Version {}", self.info.version)).text_size(px(FOOTNOTE)))
             .child(quiet("Captures, reads text and pins, all on this Mac.".into()).pt(px(4.0)));
         let site = button("site", "Open", theme, cx, |_, cx| cx.open_url(HOME_PAGE));
-        let facts = Group::untitled()
-            .row(detail("Works offline", "Online only for models and a Cerebri you connect", theme))
+        let facts = Group::default()
+            .row(detail("Works offline", "Online only for model downloads", theme))
             .row(detail("Project page", "github.com/Corporis/Oculi", theme).child(site));
         vec![heading.into_any_element(), facts.render(theme)]
     }

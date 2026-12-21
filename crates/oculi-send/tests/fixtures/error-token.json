@@ -1,7 +1,0 @@
-{
-  "error": {
-    "code": "token_invalid",
-    "message": "The token is missing, wrong or revoked.",
-    "retry": false
-  }
-}

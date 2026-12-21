@@ -139,7 +139,7 @@ pub fn frame(img: &RgbaImage, look: &Look, scale: f32) -> RgbaImage {
     from_pixmap(out)
 }
 
-/// Text rendered into a card: what ⌥V pins when the clipboard holds text.
+/// Text rendered into a card: what ⌥⇧V pins when the clipboard holds text.
 pub fn text_card(text: &str, font_size: f32, dark: bool) -> RgbaImage {
     let style = Style {
         color: if dark { [0xf5, 0xf5, 0xf7, 0xff] } else { [0x1d, 0x1d, 0x1f, 0xff] },

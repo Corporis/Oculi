@@ -14,7 +14,7 @@ Corporis design language (`cordis-ui` tokens).
 - `crates/oculi-ui` — the GPUI overlay, pins and Settings. Settings follows Nervi's
   (`crates/nervi-macos-surface/src/settings`): same sizes, colours and controls.
 - `plugins/*` — built-in plugins. No gpui; Oculi draws what they return.
-- `crates/oculi-send` — destination, Keychain, queue on disk. No gpui, no Cerebri crates; `tests/fixtures` are copies of Cerebri's `spec/fixtures`.
+- `crates/oculi-render` — render annotations and frames for pins, copies and saved images.
 - `app/` — menu bar, ⌥C, single instance, CLI. `unsafe` only in `app/src/platform/`.
 - `spec/` — feature IDs, parity, shortcuts, unresolved questions.
 

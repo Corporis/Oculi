@@ -82,11 +82,11 @@ pub fn draw(out: &Path) -> Result<()> {
     capture(&mut cx, overlay)?.save(out.join("markup.png"))?;
     close(&mut cx, overlay);
 
-    // The text column, read: the overlay's own Enter.
+    // The text column, read: the plugin's shortcut.
     let overlay = overlay_window(&mut cx, &frame, &host)?;
     let (from, to) = corners(TEXT, 12.0);
     drag(&mut cx, overlay, from, to);
-    key(&mut cx, overlay, "enter");
+    key(&mut cx, overlay, "o");
     capture(&mut cx, overlay)?.save(out.join("text.png"))?;
     close(&mut cx, overlay);
 
@@ -106,7 +106,8 @@ pub fn draw(out: &Path) -> Result<()> {
             gpui::ImageFormat::Png,
             include_bytes!("../assets/AppIcon.icon/Assets/mark.png").to_vec(),
         )),
-        shortcuts: crate::SHORTCUTS,
+        shortcuts: ["⌥C", "⌥⇧V", "⌥H"].map(String::from),
+        change_shortcut: |_, _, _| unreachable!(),
         accent: None,
         reduce_transparency: true,
         can_capture: || true,

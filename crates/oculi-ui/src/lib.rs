@@ -30,16 +30,6 @@ pub use pin::{PinAction, PinEvent, PinView};
 pub use settings::{SETTINGS_MIN_SIZE, SETTINGS_SIZE, Settings, SettingsInfo};
 pub use toolbar::SLOTS;
 
-/// Whether captures can be sent somewhere. Without a destination the button
-/// and its shortcut are not there at all.
-#[derive(Clone, Copy, Default)]
-pub struct CanSend(pub bool);
-impl gpui::Global for CanSend {}
-
-pub(crate) fn can_send(cx: &gpui::App) -> bool {
-    cx.try_global::<CanSend>().is_some_and(|c| c.0)
-}
-
 /// The icons, compiled in. Drawn for Oculi, or Nervi's; none come from eSearch.
 pub struct Assets;
 
@@ -61,7 +51,7 @@ const ICONS: &[(&str, &[u8])] = icons!(
     "gear",
     "info",
     "long",
-    "ocr",
+    "plugins",
     "open",
     "pin",
     "pinlive",

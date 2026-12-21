@@ -8,6 +8,7 @@ use super::*;
 use crate::stand::{self, Stand};
 
 thread_local! {
+    static CHANGED: Cell<Option<usize>> = const { Cell::new(None) };
     static OPENED: Cell<usize> = const { Cell::new(0) };
 }
 
@@ -15,7 +16,11 @@ fn open(host: Rc<Stand>, cx: &mut TestAppContext) -> &mut VisualTestContext {
     let info = SettingsInfo {
         version: "1.2.3",
         logo: Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, vec![])),
-        shortcuts: &[("Capture", "⌥C")],
+        shortcuts: ["⌥C", "⌥⇧V", "⌥H"].map(String::from),
+        change_shortcut: |index, key, _| {
+            CHANGED.set(Some(index));
+            Ok(key.display(gpui::OperatingSystem::Mac).to_string())
+        },
         accent: None,
         reduce_transparency: true,
         can_capture: || false,
@@ -33,7 +38,7 @@ fn click(cx: &mut VisualTestContext, what: &'static str) {
 fn a_model_is_downloaded_cancelled_and_deleted_here(cx: &mut TestAppContext) {
     let host = stand::app(None);
     let cx = open(host.clone(), cx);
-    click(cx, "models");
+    click(cx, "plugins");
     click(cx, "download");
     assert!(matches!(*host.model.borrow(), ModelState::Downloading(_)));
     click(cx, "cancel");
@@ -51,7 +56,7 @@ fn a_failed_download_can_be_tried_again(cx: &mut TestAppContext) {
     let host = stand::app(None);
     host.model.replace(ModelState::Failed("no network".into()));
     let cx = open(host.clone(), cx);
-    click(cx, "models");
+    click(cx, "plugins");
     click(cx, "download");
     assert!(matches!(*host.model.borrow(), ModelState::Downloading(_)));
 }
@@ -70,4 +75,18 @@ fn the_permission_is_one_click_away(cx: &mut TestAppContext) {
     let cx = open(stand::app(None), cx);
     click(cx, "open-privacy");
     assert_eq!(OPENED.get(), 1);
+}
+
+#[gpui::test]
+fn shortcuts_record_or_cancel(cx: &mut TestAppContext) {
+    let cx = open(stand::app(None), cx);
+    CHANGED.set(None);
+    click(cx, "capture-key");
+    cx.simulate_keystrokes("escape");
+    assert_eq!(CHANGED.get(), None);
+    for (index, id) in ["capture-key", "pin-key", "hide-key"].into_iter().enumerate() {
+        click(cx, id);
+        cx.simulate_keystrokes("cmd-shift-j");
+        assert_eq!(CHANGED.get(), Some(index));
+    }
 }
