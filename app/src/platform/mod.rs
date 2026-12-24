@@ -1,19 +1,37 @@
 //! What the operating system does for Oculi that GPUI does not: the
-//! screen-recording permission, where the pointer is, and a pin window's
+//! screen-recording and automation permissions, where the pointer is, and a pin window's
 //! frame, click-through, shadow and context menu; the pasteboard beyond
 //! images and text; and its own text recognition. The only place with `unsafe`.
 
+#[cfg(target_os = "macos")]
+mod automation;
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg(target_os = "macos")]
 mod vision;
 #[cfg(target_os = "macos")]
+pub use automation::{automation, open_automation_settings};
+#[cfg(target_os = "macos")]
 pub use mac::*;
 #[cfg(target_os = "macos")]
 pub use vision::read_text;
 
+/// Whether macOS lets Oculi ask another app about its windows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Automation {
+    Allowed,
+    Denied,
+    /// macOS has not put the question to the person yet.
+    NotAsked,
+    NotRunning,
+}
+
 #[cfg(not(target_os = "macos"))]
 mod other {
+    pub fn automation(_: &str, _: bool) -> super::Automation {
+        super::Automation::NotRunning
+    }
+    pub fn open_automation_settings() {}
     pub fn can_capture() -> bool {
         true
     }

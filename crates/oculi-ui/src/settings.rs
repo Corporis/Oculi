@@ -40,6 +40,10 @@ pub struct SettingsInfo {
     pub reduce_transparency: bool,
     pub can_capture: fn() -> bool,
     pub open_capture_settings: fn(),
+    /// Whether browsers may be asked for a page's address, in words, and
+    /// whether one may not.
+    pub addresses: fn() -> (String, bool),
+    pub open_address_settings: fn(),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -88,8 +92,9 @@ impl Settings {
             if !window.is_window_active() {
                 this.recording = None;
                 this.shortcut_error = None;
-                cx.notify();
             }
+            // Back from System Settings, a permission may be another.
+            cx.notify();
         })
         .detach();
         let mut this = Self {

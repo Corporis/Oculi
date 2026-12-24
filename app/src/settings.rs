@@ -29,6 +29,8 @@ pub fn show(host: Rc<dyn Host>, cx: &mut App) {
         reduce_transparency,
         can_capture: platform::can_capture,
         open_capture_settings: platform::open_capture_settings,
+        addresses: crate::sources::permissions,
+        open_address_settings: platform::open_automation_settings,
     };
     let options = crate::corporis_window::SettingsWindow {
         title: TITLE,

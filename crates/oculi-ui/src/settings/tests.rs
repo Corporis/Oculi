@@ -25,6 +25,8 @@ fn open(host: Rc<Stand>, cx: &mut TestAppContext) -> &mut VisualTestContext {
         reduce_transparency: true,
         can_capture: || false,
         open_capture_settings: || OPENED.set(OPENED.get() + 1),
+        addresses: || ("Not allowed for Safari".into(), true),
+        open_address_settings: || OPENED.set(OPENED.get() + 10),
     };
     cx.add_window_view(|window, cx| Settings::new(host, info, window, cx)).1
 }
@@ -71,10 +73,12 @@ fn the_arrow_keys_move_through_the_sections(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn the_permission_is_one_click_away(cx: &mut TestAppContext) {
+fn each_permission_is_one_click_away(cx: &mut TestAppContext) {
     let cx = open(stand::app(None), cx);
     click(cx, "open-privacy");
     assert_eq!(OPENED.get(), 1);
+    click(cx, "open-automation");
+    assert_eq!(OPENED.get(), 11);
 }
 
 #[gpui::test]

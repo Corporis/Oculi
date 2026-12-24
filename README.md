@@ -65,9 +65,10 @@ Zoom it, fade it, crop it, rotate it, mark it up, or let clicks pass through it.
 With **Record Where Captures Come From** (on by default, off in the menu), a
 capture of a browser keeps the page's address, and one of a PDF in Skim or
 Preview keeps the file and the page. It goes with the image to the clipboard
-and inside the saved PNG. Oculi
-never guesses: an address is kept only when it belongs to the window you
-captured.
+and inside the saved PNG. The
+address is that of the window you captured; where several lie exactly on top of
+each other and their titles do not tell, it is the front one's. macOS asks once for each browser whether Oculi may read it; Settings
+shows what you chose.
 
 ## Yours, and quiet
 

@@ -226,10 +226,10 @@ evidence = "oculi-models tests, settings::tests::a_model_is_downloaded_cancelled
 
 [[feature]]
 id = "SOURCE-001"
-title = "Unless turned off, a capture records the app and title of the window under the selection, and a browser's address if its front tab is that window"
+title = "Unless turned off, a capture records the app under the selection, and the address of the page in a browser or the window's title in any other app"
 status = "partial"
-evidence = "oculi-core source::tests"
-note = "Record Where Captures Come From, in the menu bar menu, on by default (the owner, 2026-12-18). Browsers (Safari, Chrome, Edge, Brave, Arc, Vivaldi, Chromium) are asked through AppleScript when the screen freezes; an answer about another window is left out. Not yet tried by hand."
+evidence = "oculi-core source::tests, oculi sources::tests::browsers_on_screen_give_their_address (by hand)"
+note = "Record Where Captures Come From, in the menu bar menu, on by default (the owner, 2026-12-18). Browsers (Safari, Chrome, Edge, Brave, Arc, Vivaldi, Chromium) are asked through AppleScript about all their windows when the screen freezes. The window is known by its place, since the window list cuts long titles in the middle; by its title, else the front one, where several cover each other. A page's title is not recorded (the owner, 2026-12-25). macOS asks for the Automation permission once for each app, when Oculi starts or after the first capture of the app, and refuses without NSAppleEventsUsageDescription in Info.plist. Settings shows the permission. Firefox has no scripting, so it gives no address."
 
 [[feature]]
 id = "SOURCE-002"

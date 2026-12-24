@@ -32,6 +32,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSScreenCaptureUsageDescription</key><string>Oculi captures the screen you select.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Oculi asks for the address of the page you capture, to keep it with the image.</string>
 </dict></plist>
 PLIST
 # A stable certificate keeps the Screen Recording permission across builds;

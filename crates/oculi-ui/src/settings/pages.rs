@@ -27,6 +27,18 @@ impl Settings {
                  open Oculi again. If it is already on, remove Oculi from the list and add it back.",
             );
         }
+        let (said, denied) = (self.info.addresses)();
+        let open = button("open-automation", "Open System Settings", theme, cx, |this, _| {
+            (this.info.open_address_settings)();
+        });
+        access = access.row(detail("Page addresses", said, theme).child(open));
+        // One warning at a time: without the first there is no capture at all.
+        if denied && allowed {
+            access = access.warning(
+                "To keep a page\u{2019}s address with its capture, turn on your browser under Oculi in \
+                 Privacy & Security › Automation.",
+            );
+        }
         let mut shortcuts = Group::new("Shortcuts");
         for (i, (id, name)) in [
             ("capture-key", "Capture"),

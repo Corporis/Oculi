@@ -112,6 +112,8 @@ pub fn draw(out: &Path) -> Result<()> {
         reduce_transparency: true,
         can_capture: || true,
         open_capture_settings: || {},
+        addresses: || ("Allowed for Safari".into(), false),
+        open_address_settings: || {},
     };
     let settings = open(&mut cx, SETTINGS_SIZE, move |window, cx| {
         cx.new(|cx| Settings::new(host, info, window, cx))
@@ -133,6 +135,7 @@ fn sample_frame(image: RgbaImage, scale: f32) -> Frame {
         image,
         windows: vec![WindowArea {
             rect: Rect::new(px(PAGE[0]), px(PAGE[1]), px(PAGE[2]), px(PAGE[3])),
+            place: Rect::new(PAGE[0] as i32, PAGE[1] as i32, PAGE[2] as i32, PAGE[3] as i32),
             app: "Safari".into(),
             title: TITLE.into(),
         }],

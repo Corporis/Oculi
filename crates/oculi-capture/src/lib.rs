@@ -21,6 +21,8 @@ pub enum CaptureError {
 pub struct WindowArea {
     /// In the frame's pixels. May reach past the frame's edges.
     pub rect: Rect,
+    /// In points among all displays, as the app itself places it.
+    pub place: Rect,
     pub app: String,
     pub title: String,
 }
@@ -97,7 +99,7 @@ pub fn freeze_all() -> Result<Vec<Frame>, CaptureError> {
                 let rect = to_frame_pixels(*r, origin, scale);
                 Rect::of_size(Size::new(image.width() as i32, image.height() as i32))
                     .intersection(&rect)
-                    .map(|_| WindowArea { rect, app: app.clone(), title: title.clone() })
+                    .map(|_| WindowArea { rect, place: *r, app: app.clone(), title: title.clone() })
             })
             .collect();
         frames.push(Frame { display_id: m.id()?, origin, points, scale, image, windows });
@@ -169,11 +171,13 @@ mod tests {
             windows: vec![
                 WindowArea {
                     rect: Rect::new(10, 10, 30, 30),
+                    place: Rect::new(10, 10, 30, 30),
                     app: "front".into(),
                     title: String::new(),
                 },
                 WindowArea {
                     rect: Rect::new(0, 0, 100, 100),
+                    place: Rect::new(0, 0, 100, 100),
                     app: "back".into(),
                     title: String::new(),
                 },
