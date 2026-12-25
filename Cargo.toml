@@ -23,8 +23,8 @@ oculi-render = { path = "crates/oculi-render" }
 # Design tokens are Cordis's, shared rather than copied (Corporis design language).
 cordis-ui = { git = "https://github.com/Corporis/Cordis", branch = "master" }
 # Same GPUI tag as Cordis, so the two never build two copies.
-gpui = { git = "https://github.com/zed-industries/zed", tag = "v1.32.0", default-features = false }
-gpui_platform = { git = "https://github.com/zed-industries/zed", tag = "v1.32.0" }
+gpui = { git = "https://github.com/zed-industries/gpui", rev = "72729192efec27c9f1072f5fba3c272dc38ee2fa", default-features = false }
+gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "72729192efec27c9f1072f5fba3c272dc38ee2fa" }
 image = { version = "0.25", default-features = false, features = ["png"] }
 serde = { version = "1", features = ["derive"] }
 tempfile = "3"

@@ -6,14 +6,15 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext, Bounds, Global, WindowAppearance, WindowBackgroundAppearance, WindowBounds,
-    WindowHandle, WindowKind, WindowOptions, point, px, size,
+    App, AppContext, Bounds, Global, Window, WindowAppearance, WindowBackgroundAppearance,
+    WindowBounds, WindowHandle, WindowKind, WindowOptions, point, px, size,
 };
 use image::RgbaImage;
 use oculi_core::annot::Shape;
 use oculi_ui::{Ops, PinAction, PinEvent, PinView, WindowOps};
 use tray_icon::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 
+use crate::corporis_window::open_window;
 use crate::platform;
 
 #[derive(Default)]
@@ -86,12 +87,12 @@ pub fn open(
         window_background: WindowBackgroundAppearance::Transparent,
         ..Default::default()
     };
-    let opened = cx.open_window(options, move |window, cx| {
+    let build = move |window: &mut Window, cx: &mut App| {
         let view = cx.new(|cx| PinView::new(id, image, shapes, scale, on_event, cx));
         window.focus(&view.read(cx).focus_handle(), cx);
         view
-    });
-    match opened {
+    };
+    open_window(options, cx, build, move |opened, cx| match opened {
         Ok(handle) => {
             let _ = handle.update(cx, |v, window, _| {
                 let (w, h) = v.window_size();
@@ -106,8 +107,12 @@ pub fn open(
             }
             tracing::info!(id, "pinned");
         }
-        Err(error) => tracing::error!(%error, "cannot open the pin"),
-    }
+        Err(error) => {
+            cx.global_mut::<Pins>().sources.remove(&id);
+            tracing::error!(%error, "cannot open the pin");
+        }
+    })
+    .detach();
 }
 
 fn handle(id: u64, cx: &App) -> Option<WindowHandle<PinView>> {

@@ -20,10 +20,11 @@ use std::{path::PathBuf, rc::Rc, sync::Arc};
 
 use chrono::{Datelike, Timelike};
 use clap::Parser;
+use corporis_window::{Slot, open_window};
 use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
 use gpui::{
-    ActivationPolicy, App, AppContext, Bounds, DisplayId, Global, WindowBackgroundAppearance,
-    WindowBounds, WindowHandle, WindowKind, WindowOptions, point, px, size,
+    ActivationPolicy, App, AppContext, Bounds, DisplayId, Global, Window,
+    WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, point, px, size,
 };
 use image::RgbaImage;
 use oculi_capture::Frame;
@@ -59,7 +60,7 @@ impl Global for ExportStyle {}
 /// screen was frozen, and what the apps on it are saying about themselves.
 #[derive(Default)]
 struct Session(
-    Vec<WindowHandle<Overlay>>,
+    Vec<Slot<Overlay>>,
     Option<chrono::DateTime<chrono::Local>>,
     Option<sources::Asking>,
 );
@@ -333,25 +334,43 @@ fn capture(cx: &mut App) {
             window_background: WindowBackgroundAppearance::Opaque,
             ..Default::default()
         };
-        let opened = cx.open_window(options, |window, cx| {
+        let build = move |window: &mut Window, cx: &mut App| {
             let view = cx.new(|cx| Overlay::new(frame, host, finish, cx));
             window.focus(&view.read(cx).focus_handle(), cx);
             view
+        };
+        let opening = open_window(options, cx, build, move |opened, cx| {
+            let slot = match opened {
+                Ok(handle) => {
+                    let _ = handle.update(cx, |_, window, context| {
+                        platform::show_over_everything(window, display, i == focused);
+                        #[cfg(target_os = "macos")]
+                        platform::capture_return(window, context);
+                    });
+                    tracing::info!(display = i, elapsed = ?started.elapsed(), "capture open");
+                    Slot::Open(handle)
+                }
+                Err(error) => {
+                    tracing::error!(%error, "cannot open the overlay");
+                    Slot::Empty
+                }
+            };
+            overlay_opened(i, slot, cx);
         });
-        match opened {
-            Ok(handle) => {
-                let _ = handle.update(cx, |_, window, context| {
-                    platform::show_over_everything(window, display, i == focused);
-                    #[cfg(target_os = "macos")]
-                    platform::capture_return(window, context);
-                });
-                windows.push(handle);
-            }
-            Err(error) => tracing::error!(%error, "cannot open the overlay"),
-        }
+        windows.push(Slot::Opening(opening));
     }
-    tracing::info!(displays = windows.len(), elapsed = ?started.elapsed(), "capture open");
     cx.set_global(Session(windows, Some(at), asking));
+}
+
+/// Records the overlay of display `i`. A capture that no display can show is over.
+fn overlay_opened(i: usize, slot: Slot<Overlay>, cx: &mut App) {
+    let session = cx.global_mut::<Session>();
+    if let Some(place) = session.0.get_mut(i) {
+        *place = slot;
+    }
+    if session.0.iter().all(|slot| matches!(slot, Slot::Empty)) {
+        *session = Session::default();
+    }
 }
 
 fn contains(f: &Frame, pointer: Option<(f64, f64)>) -> bool {
@@ -364,7 +383,8 @@ fn contains(f: &Frame, pointer: Option<(f64, f64)>) -> bool {
 fn finish(outcome: Outcome, window: Option<oculi_capture::WindowArea>, cx: &mut App) {
     let session = std::mem::take(cx.global_mut::<Session>());
     let at = session.1.unwrap_or_else(chrono::Local::now);
-    for handle in session.0 {
+    // One that is still opening is dropped here, and never opens.
+    for handle in session.0.iter().filter_map(Slot::window) {
         if let Err(error) = handle.update(cx, |_, window, _| {
             window.remove_window();
         }) {
